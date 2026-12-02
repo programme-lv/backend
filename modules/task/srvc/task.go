@@ -6,6 +6,14 @@ import (
 	"github.com/thoas/go-funk"
 )
 
+// Appearance is a contest in which an existing task was used again.
+type Appearance struct {
+	Olympiad  string   `json:"olympiad"`
+	Year      string   `json:"year"`
+	Stage     string   `json:"stage"`
+	Divisions []string `json:"divisions"`
+}
+
 type TaskPreview struct {
 	ShortId string
 
@@ -23,6 +31,7 @@ type TaskPreview struct {
 	OriginYear      string
 	OlympStage      string
 	OriginDivisions []string
+	Appearances     []Appearance
 }
 
 type Task struct {
@@ -56,6 +65,7 @@ type Task struct {
 	OriginYear       string
 	OlympStage       string
 	OriginDivisions  []string
+	Appearances      []Appearance
 
 	// statement
 	MdStatements   []MarkdownStatement

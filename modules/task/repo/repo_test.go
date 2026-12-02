@@ -5,6 +5,7 @@ package repo_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"testing"
 
@@ -237,4 +238,68 @@ func TestListOriginCountsGroupsByOrganization(t *testing.T) {
 	require.Equal(t, []string{"LIO", "PPS", "other"}, []string{tree.Sources[0].ID, tree.Sources[1].ID, tree.Sources[2].ID})
 	require.Equal(t, []int{1, 1, 1}, []int{tree.Sources[0].Count, tree.Sources[1].Count, tree.Sources[2].Count})
 	require.Equal(t, 2, tree.Olympiads[1].Count)
+}
+
+func TestListTaskPreviewsPagination(t *testing.T) {
+	pool := testutil.MustGetMigratedTestPostgresDb(t)
+	repository := repo.NewTaskPgRepo(pool)
+	data, err := os.ReadFile("testdata/aplusbirc.json")
+	require.NoError(t, err)
+	var task srvc.Task
+	require.NoError(t, json.Unmarshal(data, &task))
+	ctx := context.Background()
+	for i := 0; i < 101; i++ {
+		task.ShortId = fmt.Sprintf("preview-%03d", i)
+		require.NoError(t, repository.CreateTask(ctx, task))
+	}
+	all, err := repository.ListTaskPreviews(ctx, 0, 0)
+	require.NoError(t, err)
+	require.Len(t, all, 101)
+	page, err := repository.ListTaskPreviews(ctx, 10, 5)
+	require.NoError(t, err)
+	require.Len(t, page, 10)
+	require.Equal(t, "preview-005", page[0].ShortId)
+}
+
+func TestReusedTaskAppearancesInQueriesAndUpdate(t *testing.T) {
+	pool := testutil.MustGetMigratedTestPostgresDb(t)
+	repository := repo.NewTaskPgRepo(pool)
+	ctx := context.Background()
+	data, err := os.ReadFile("testdata/aplusbirc.json")
+	require.NoError(t, err)
+	var task srvc.Task
+	require.NoError(t, json.Unmarshal(data, &task))
+	task.OriginOlympiad, task.OriginYear, task.OlympStage = "LIO", "2020", "national"
+	require.NoError(t, repository.CreateTask(ctx, task))
+	want := []srvc.Appearance{{Olympiad: "LIO", Year: "2027", Stage: "school", Divisions: []string{"junior", "senior"}}}
+	_, err = pool.Exec(ctx, `UPDATE tasks SET appearances=$2 WHERE short_id=$1`, task.ShortId, want)
+	require.NoError(t, err)
+	detail, err := repository.GetTask(ctx, task.ShortId)
+	require.NoError(t, err)
+	require.Equal(t, want, detail.Appearances)
+	require.Equal(t, "2020", detail.OriginYear)
+	preview, err := repository.GetTaskPreview(ctx, task.ShortId)
+	require.NoError(t, err)
+	require.Equal(t, want, preview.Appearances)
+	previews, err := repository.ListTaskPreviews(ctx, 0, 0)
+	require.NoError(t, err)
+	require.Len(t, previews, 1)
+	require.Equal(t, want, previews[0].Appearances)
+	rows, err := repository.ListOriginCounts(ctx)
+	require.NoError(t, err)
+	lio := srvc.BuildFilterTree(rows).Sources[0]
+	require.Equal(t, 1, lio.Count)
+	require.Equal(t, "2027", lio.Years[0].ID)
+	require.Equal(t, "school", lio.Years[0].Stages[0].ID)
+	require.Equal(t, "2020", lio.Years[1].ID)
+
+	// Sparse TaskZip updates use this repository operation. They leave the
+	// independently managed appearances column alone.
+	detail.Readme = "Revised readme"
+	detail.Appearances = nil
+	require.NoError(t, repository.UpdateTask(ctx, detail, false, detail.Revision))
+	updated, err := repository.GetTask(ctx, task.ShortId)
+	require.NoError(t, err)
+	require.Equal(t, want, updated.Appearances)
+	require.Equal(t, detail.TestsVersion, updated.TestsVersion)
 }

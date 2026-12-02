@@ -42,7 +42,7 @@ func (r *taskPgRepo) SearchTasksByName(ctx context.Context, name string) ([]stri
 	return taskIds, nil
 }
 
-// ListTaskPreviews returns a list of task previews with pagination.
+// ListTaskPreviews returns task previews with pagination. A zero limit is unbounded.
 func (r *taskPgRepo) ListTaskPreviews(ctx context.Context, limit int, offset int) ([]srvc.TaskPreview, error) {
 	// Query tasks table for preview data
 	rows, err := r.pool.Query(ctx, `
@@ -50,7 +50,7 @@ func (r *taskPgRepo) ListTaskPreviews(ctx context.Context, limit int, offset int
 		       t.full_name_dict,
 		       t.orig_lang,
 		       t.illustration_sha256, t.illustration_ext, t.width_px, t.height_px, t.filesize_bytes,
-		       t.origin_olympiad, COALESCE(t.origin_org,''), COALESCE(t.origin_year,''), COALESCE(t.olymp_stage,''), COALESCE(t.origin_divisions,'[]'::jsonb), t.difficulty_rating,
+		       t.origin_olympiad, COALESCE(t.origin_org,''), COALESCE(t.origin_year,''), COALESCE(t.olymp_stage,''), COALESCE(t.origin_divisions,'[]'::jsonb), t.difficulty_rating, t.appearances,
 		       COALESCE(
 			       (SELECT ton.info 
 				FROM task_origin_notes ton 
@@ -75,7 +75,7 @@ func (r *taskPgRepo) ListTaskPreviews(ctx context.Context, limit int, offset int
 		       ) as origin_note_short
 		FROM tasks t
 		ORDER BY t.short_id
-		LIMIT $1 OFFSET $2
+		LIMIT NULLIF($1, 0) OFFSET $2
 	`, limit, offset)
 	if err != nil {
 		return nil, fmt.Errorf("query task previews: %w", err)
@@ -106,6 +106,7 @@ func (r *taskPgRepo) ListTaskPreviews(ctx context.Context, limit int, offset int
 			&p.OlympStage,
 			&divisionsBytes,
 			&p.DifficultyRating,
+			&p.Appearances,
 			&originNote,
 			&originNoteShort,
 		)
@@ -151,16 +152,24 @@ func (r *taskPgRepo) ListTaskPreviews(ctx context.Context, limit int, offset int
 	return previews, nil
 }
 
-// ListOriginCounts returns distinct stored origin tuples and how many tasks share each.
+// ListOriginCounts returns grouped origin and reuse tuples with their task IDs.
 func (r *taskPgRepo) ListOriginCounts(ctx context.Context) ([]srvc.OriginCount, error) {
 	rows, err := r.pool.Query(ctx, `
-		SELECT COALESCE(origin_olympiad, ''),
-		       COALESCE(origin_org, ''),
-		       COALESCE(origin_year, ''),
-		       COALESCE(olymp_stage, ''),
-		       COALESCE(origin_divisions, '[]'::jsonb),
-		       COUNT(*)
-		FROM tasks
+		WITH origins AS (
+			SELECT short_id, COALESCE(origin_olympiad, '') AS olympiad,
+			       COALESCE(origin_org, '') AS org,
+			       COALESCE(origin_year, '') AS year,
+			       COALESCE(olymp_stage, '') AS stage,
+			       COALESCE(origin_divisions, '[]'::jsonb) AS divisions
+			FROM tasks
+			UNION ALL
+			SELECT short_id, appearance->>'olympiad', '', appearance->>'year',
+			       appearance->>'stage', appearance->'divisions'
+			FROM tasks CROSS JOIN LATERAL jsonb_array_elements(appearances) AS appearance
+		)
+		SELECT olympiad, org, year, stage, divisions,
+		       COUNT(DISTINCT short_id), array_agg(DISTINCT short_id)
+		FROM origins
 		GROUP BY 1, 2, 3, 4, 5
 	`)
 	if err != nil {
@@ -179,6 +188,7 @@ func (r *taskPgRepo) ListOriginCounts(ctx context.Context) ([]srvc.OriginCount, 
 			&row.Stage,
 			&divisionsBytes,
 			&row.Count,
+			&row.TaskIDs,
 		); err != nil {
 			return nil, fmt.Errorf("scan origin count: %w", err)
 		}
