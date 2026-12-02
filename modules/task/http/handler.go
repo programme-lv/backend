@@ -33,6 +33,7 @@ type taskHttpHandler struct {
 	// list is still served without the community_stats field.
 	communityStats submsrvc.CommunityStatsService
 	highlights     highlightStore
+	appearances    appearanceStore
 
 	publicAssetStore           *filestore.Store
 	testfileStore              *filestore.Store
@@ -117,6 +118,8 @@ func (h *taskHttpHandler) RegisterRoutes(r *chi.Mux, jwtKey, adminAPIKey []byte,
 			r.Patch("/task-highlight-tags/{tagId}", hf.JsonReqJsonResp(h.editHighlight))
 			r.Get("/tasks/{taskId}/highlighted-tags", hf.NoReqJsonResp(h.getHighlights))
 			r.Patch("/tasks/{taskId}/highlighted-tags", hf.JsonReqJsonResp(h.replaceHighlights))
+			r.Get("/tasks/{taskId}/appearances", hf.NoReqJsonResp(h.getAppearances))
+			r.Patch("/tasks/{taskId}/appearances", hf.JsonReqJsonResp(h.replaceAppearances))
 
 			r.Delete("/tasks/{taskId}", hf.NoReqNoResp(h.DeleteTask))
 			r.Get("/tasks/{taskId}/manifest", hf.NoReqJsonResp(h.GetTaskManifest))

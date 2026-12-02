@@ -6,6 +6,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -263,7 +264,11 @@ INSERT INTO task_archive_files(task_short_id,path,object_key,filesize_bytes) VAL
 		_, err := store.Upload([]byte(key), "public/"+key, "application/octet-stream")
 		require.NoError(t, err)
 	}
-	for _, name := range []string{"077_task_storage.up.sql", "078_task_assets_layout.up.sql"} {
+	for _, entry := range entries {
+		name := entry.Name()
+		if entry.IsDir() || len(name) < 3 || name[:3] < "077" || !strings.HasSuffix(name, ".up.sql") {
+			continue
+		}
 		sql, err := os.ReadFile(filepath.Join(source, name))
 		require.NoError(t, err)
 		_, err = pool.Exec(ctx, string(sql))

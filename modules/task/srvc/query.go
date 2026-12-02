@@ -33,9 +33,9 @@ func (ts *taskSrvc) GetTaskPreview(ctx context.Context, id string) (res TaskPrev
 	return taskPreview, nil
 }
 
-// ListTaskPreviews returns up to 100 task previews.
+// ListTaskPreviews returns all task previews.
 func (ts *taskSrvc) ListTaskPreviews(ctx context.Context) ([]TaskPreview, srvcerror.E) {
-	taskPreviews, err := ts.repo.ListTaskPreviews(ctx, 100, 0)
+	taskPreviews, err := ts.repo.ListTaskPreviews(ctx, 0, 0)
 	if err != nil {
 		ts.logger(ctx).Error("list task previews", "error", err)
 		return nil, srvcerror.InternalServerError()
@@ -47,7 +47,7 @@ func (ts *taskSrvc) ListTaskPreviews(ctx context.Context) ([]TaskPreview, srvcer
 }
 
 // ListTaskFilters returns the origin catalog for the public task list.
-// The tree is built from every task row, not the 100-preview list cap.
+// The tree counts canonical tasks across their original and reused appearances.
 func (ts *taskSrvc) ListTaskFilters(ctx context.Context) (FilterTree, srvcerror.E) {
 	rows, err := ts.repo.ListOriginCounts(ctx)
 	if err != nil {

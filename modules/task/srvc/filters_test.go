@@ -90,3 +90,24 @@ func TestSourceID(t *testing.T) {
 		require.Equal(t, tc.want, SourceID(tc.olympiad, tc.org))
 	}
 }
+
+func TestFilterTreeCountsReusedTasksOncePerNode(t *testing.T) {
+	tree := BuildFilterTree([]OriginCount{
+		{Olympiad: "LIO", Year: "2020", Stage: "national", Divisions: []string{"junior"}, Count: 1, TaskIDs: []string{"old"}},
+		{Olympiad: "LIO", Year: "2027", Stage: "school", Divisions: []string{"junior", "senior"}, Count: 2, TaskIDs: []string{"old", "new"}},
+		{Olympiad: "LIO", Year: "2026/2027", Stage: "school", Divisions: []string{"senior", "junior"}, Count: 1, TaskIDs: []string{"old"}},
+		{Olympiad: "LIO", Year: "2027", Stage: "national", Divisions: []string{"junior"}, Count: 1, TaskIDs: []string{"old"}},
+		{Olympiad: "BOI", Year: "2027", Stage: "national", Count: 1, TaskIDs: []string{"old"}},
+	})
+	lio := tree.Sources[0]
+	require.Equal(t, 2, lio.Count)
+	require.Equal(t, "2027", lio.Years[0].ID)
+	require.Equal(t, 2, lio.Years[0].Count)
+	require.Equal(t, "school", lio.Years[0].Stages[0].ID)
+	require.Equal(t, 2, lio.Years[0].Stages[0].Count)
+	require.Equal(t, []FilterDivision{{ID: "both", Count: 2}}, lio.Years[0].Stages[0].Divisions)
+	require.Equal(t, "2020", lio.Years[1].ID)
+	require.Equal(t, 1, lio.Years[1].Count)
+	require.Equal(t, 1, tree.Sources[1].Count)
+	require.Equal(t, lio.Count, tree.Olympiads[0].Count)
+}

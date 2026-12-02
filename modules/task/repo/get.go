@@ -28,7 +28,7 @@ func (r *taskPgRepo) GetTaskPreview(ctx context.Context, shortId string) (srvc.T
 	err := r.pool.QueryRow(ctx, `
 		SELECT short_id, full_name_dict, orig_lang, illustration_sha256, illustration_ext, width_px, height_px, filesize_bytes,
 		       origin_olympiad, COALESCE(origin_org,''), COALESCE(origin_year,''),
-		       COALESCE(olymp_stage,''), COALESCE(origin_divisions,'[]'::jsonb), difficulty_rating
+		       COALESCE(olymp_stage,''), COALESCE(origin_divisions,'[]'::jsonb), difficulty_rating, appearances
 		FROM tasks
 		WHERE short_id = $1
 	`, shortId).Scan(
@@ -45,6 +45,7 @@ func (r *taskPgRepo) GetTaskPreview(ctx context.Context, shortId string) (srvc.T
 		&t.OlympStage,
 		&divisionsBytes,
 		&t.DifficultyRating,
+		&t.Appearances,
 	)
 	if err == nil && len(fullNameBytes) > 0 {
 		var nameMap map[string]string
@@ -100,7 +101,7 @@ func (r *taskPgRepo) GetTask(ctx context.Context, shortId string) (srvc.Task, er
 	var divisionsBytes []byte
 	var problemTagsBytes []byte
 	err := r.pool.QueryRow(ctx, `
-		SELECT short_id, full_name_dict, orig_lang, readme, illustration_sha256, illustration_ext, width_px, height_px, filesize_bytes, mem_lim_megabytes, cpu_time_lim_secs, origin_olympiad, COALESCE(origin_org,''), COALESCE(origin_year,''), COALESCE(olymp_stage,''), COALESCE(origin_divisions,'[]'::jsonb), COALESCE(authors,'[]'::jsonb), COALESCE(problem_tags,'[]'::jsonb), difficulty_rating, checker, interactor, tests_version, revision, created_at
+		SELECT short_id, full_name_dict, orig_lang, readme, illustration_sha256, illustration_ext, width_px, height_px, filesize_bytes, mem_lim_megabytes, cpu_time_lim_secs, origin_olympiad, COALESCE(origin_org,''), COALESCE(origin_year,''), COALESCE(olymp_stage,''), COALESCE(origin_divisions,'[]'::jsonb), COALESCE(authors,'[]'::jsonb), COALESCE(problem_tags,'[]'::jsonb), difficulty_rating, checker, interactor, tests_version, revision, created_at, appearances
 		FROM tasks
 		WHERE short_id = $1
 	`, shortId).Scan(
@@ -127,6 +128,7 @@ func (r *taskPgRepo) GetTask(ctx context.Context, shortId string) (srvc.Task, er
 		&t.TestsVersion,
 		&t.Revision,
 		&t.CreatedAt,
+		&t.Appearances,
 	)
 	if err == nil && len(fullNameBytes) > 0 {
 		var nameMap map[string]string

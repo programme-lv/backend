@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// OriginCount is one distinct stored origin tuple plus how many tasks share it.
+// OriginCount groups tasks sharing an original or reused origin tuple.
 type OriginCount struct {
 	Olympiad  string
 	Org       string
@@ -14,6 +14,7 @@ type OriginCount struct {
 	Stage     string
 	Divisions []string
 	Count     int
+	TaskIDs   []string
 }
 
 // FilterTree is the olympiad → year → stage → division catalog for the task list.
@@ -58,18 +59,40 @@ type FilterDivision struct {
 }
 
 type accOlympiad struct {
-	count int
+	countAccumulator
 	years map[string]*accYear
 }
 
 type accYear struct {
-	count  int
+	countAccumulator
 	stages map[string]*accStage
 }
 
 type accStage struct {
-	count     int
-	divisions map[string]int
+	countAccumulator
+	divisions map[string]*countAccumulator
+}
+
+// A task counts once at each node, even when used in multiple contests.
+type countAccumulator struct {
+	count int
+	seen  map[string]struct{}
+}
+
+func (a *countAccumulator) add(row OriginCount) {
+	if len(row.TaskIDs) == 0 {
+		a.count += row.Count
+		return
+	}
+	if a.seen == nil {
+		a.seen = make(map[string]struct{})
+	}
+	for _, id := range row.TaskIDs {
+		if _, exists := a.seen[id]; !exists {
+			a.seen[id] = struct{}{}
+			a.count++
+		}
+	}
 }
 
 var stageOrder = []string{"school", "municipal", "national", "selection"}
@@ -123,7 +146,7 @@ func buildOlympiads(rows []OriginCount) []FilterOlympiad {
 			o = &accOlympiad{years: make(map[string]*accYear)}
 			olympiads[olympID] = o
 		}
-		o.count += row.Count
+		o.add(row)
 		if yearID == "" {
 			continue
 		}
@@ -132,20 +155,25 @@ func buildOlympiads(rows []OriginCount) []FilterOlympiad {
 			y = &accYear{stages: make(map[string]*accStage)}
 			o.years[yearID] = y
 		}
-		y.count += row.Count
+		y.add(row)
 		if stageID == "" {
 			continue
 		}
 		s := y.stages[stageID]
 		if s == nil {
-			s = &accStage{divisions: make(map[string]int)}
+			s = &accStage{divisions: make(map[string]*countAccumulator)}
 			y.stages[stageID] = s
 		}
-		s.count += row.Count
+		s.add(row)
 		if divID == "" {
 			continue
 		}
-		s.divisions[divID] += row.Count
+		d := s.divisions[divID]
+		if d == nil {
+			d = &countAccumulator{}
+			s.divisions[divID] = d
+		}
+		d.add(row)
 	}
 
 	ids := make([]string, 0, len(olympiads))
@@ -203,7 +231,7 @@ func flattenStage(id string, s *accStage) FilterStage {
 	})
 	divisions := make([]FilterDivision, 0, len(divIDs))
 	for _, divID := range divIDs {
-		divisions = append(divisions, FilterDivision{ID: divID, Count: s.divisions[divID]})
+		divisions = append(divisions, FilterDivision{ID: divID, Count: s.divisions[divID].count})
 	}
 	return FilterStage{ID: id, Count: s.count, Divisions: divisions}
 }

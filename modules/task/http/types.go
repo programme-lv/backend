@@ -22,6 +22,7 @@ type TaskPreview struct {
 	OriginDivisions  []string           `json:"origin_divisions"`
 	OriginNote       string             `json:"origin_note"`
 	OriginNoteShort  string             `json:"origin_note_short"`
+	Appearances      []srvc.Appearance  `json:"appearances,omitempty"`
 	// CommunityStats is omitted when the task has no completed attempts or
 	// when optional stats are unavailable.
 	CommunityStats *CommunityStats `json:"community_stats,omitempty"`
@@ -146,6 +147,7 @@ type Task struct {
 	Examples             []Example          `json:"examples"`
 	OriginNotes          map[string]string  `json:"origin_notes"`
 	OriginNotesShort     map[string]string  `json:"origin_notes_short"`
+	Appearances          []srvc.Appearance  `json:"appearances,omitempty"`
 	VisibleInputSubtasks []VisInputSubtask  `json:"visible_input_subtasks"`
 	StatementSubtasks    []SubtaskOverview  `json:"statement_subtasks"`
 	TestingType          string             `json:"testing_type"`
@@ -283,6 +285,7 @@ func (h *taskHttpHandler) mapTaskResponse(task srvc.Task) Task {
 		Examples:             mapTaskExamples(task.Examples),
 		OriginNotes:          originNotesAsAMap,
 		OriginNotesShort:     originNotesShort,
+		Appearances:          task.Appearances,
 		VisibleInputSubtasks: visInputSubtasks,
 		StatementSubtasks:    subtasks,
 		TestingType:          testingType,
@@ -329,6 +332,7 @@ func (h *taskHttpHandler) mapTaskPreview(preview srvc.TaskPreview) TaskPreview {
 		OriginDivisions:  divisions,
 		OriginNote:       preview.OriginNote,
 		OriginNoteShort:  preview.OriginNoteShort,
+		Appearances:      preview.Appearances,
 	}
 }
 

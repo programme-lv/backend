@@ -20,6 +20,7 @@ import (
 	"github.com/programme-lv/backend/modules/subm/notify"
 	submpgrepo "github.com/programme-lv/backend/modules/subm/pgrepo"
 	"github.com/programme-lv/backend/modules/subm/srvc"
+	"github.com/programme-lv/backend/modules/task/appearance"
 	"github.com/programme-lv/backend/modules/task/highlight"
 	taskhttp "github.com/programme-lv/backend/modules/task/http"
 	"github.com/programme-lv/backend/modules/task/repo"
@@ -142,6 +143,7 @@ func main() {
 		taskhttp.WithFileStores(publicStore, testfileStore, testfileSigningKey),
 		taskhttp.WithCommunityStats(communityStatsSrvc),
 		taskhttp.WithHighlightStore(highlight.NewStore(pgPool)),
+		taskhttp.WithAppearanceStore(appearance.NewStore(pgPool)),
 	)
 	aliases, aliasErr := newTaskAliasResolver(context.Background(), pgPool)
 	if aliasErr != nil {
