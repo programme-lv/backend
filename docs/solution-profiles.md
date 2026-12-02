@@ -148,7 +148,9 @@ For repeated runs:
 
 If a subtask-scored task has a solution with no declared subtasks,
 `expected_points` is `0` and both bounds are left unset. The UI omits the
-expected line. For a task without subtasks, `expected_points` is the full test
+expected line. Its profile verdict is not applicable, but it still exposes
+observed `score` and `subtasks` (full in all/any runs and earned points);
+these are measurements, not expected subtasks. For a task without subtasks, `expected_points` is the full test
 total and the expected line is shown.
 
 ## Assumptions and limits
