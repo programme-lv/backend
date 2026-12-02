@@ -115,6 +115,27 @@ func TestVerdictAllowsPartialGroupOverage(t *testing.T) {
 	}
 }
 
+func TestUnclassifiedVerdictReportsObservedSubtasks(t *testing.T) {
+	task := groupProfileTask()
+	first := fullRun([]int{100, 200, 250, 300, 400}, []int{1000, 2000, 2500, 3000, 4000})
+	second := fullRun([]int{100, 200, 250, 300, 300}, []int{1000, 2000, 2500, 3000, 4000})
+	verdict := BuildVerdict(task, []ProfileRun{first, second}, nil, 350, 100_000)
+	if verdict.Applicable || verdict.Matches || verdict.ExpectedPoints != 0 || verdict.Delta != 0 {
+		t.Fatalf("unclassified observations must not become an expected-subtask verdict: %+v", verdict)
+	}
+	if verdict.Score.Min != 50 || verdict.Score.Max != 60 || len(verdict.Subtasks) != 3 {
+		t.Fatalf("unexpected observed scores or subtasks: %+v", verdict)
+	}
+	firstSubtask, third := verdict.Subtasks[0], verdict.Subtasks[2]
+	if firstSubtask.Declared || !firstSubtask.FullySolvedAllRuns {
+		t.Fatalf("expected observed full first subtask: %+v", firstSubtask)
+	}
+	if third.Declared || third.FullySolvedAllRuns || !third.FullySolvedAnyRun ||
+		third.EarnedMinTenths != 100 || third.EarnedMaxTenths != 200 {
+		t.Fatalf("expected varying third subtask result: %+v", third)
+	}
+}
+
 func TestViableBoundsGroupScoring(t *testing.T) {
 	task := groupProfileTask()
 	run := fullRun([]int{100, 200, 250, 300, 400}, []int{1000, 2000, 2500, 3000, 4000})

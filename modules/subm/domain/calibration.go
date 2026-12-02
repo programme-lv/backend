@@ -286,7 +286,8 @@ func buildBinaryVerdict(
 
 // BuildVerdict evaluates the solution at the given limits. Declared subtasks
 // must be solved in every repetition; an undeclared subtask is a risk if it is
-// solved in any repetition.
+// solved in any repetition. Unclassified solutions still expose observed
+// scores and subtask outcomes, without a matching verdict.
 func BuildVerdict(task tasksrvc.Task, runs []ProfileRun, declared []int, cpuMs, memKiB int) Verdict {
 	verdict := Verdict{
 		ExpectedPoints: ProfileExpectedPoints(task, solutionWithSubtasks(declared)),
@@ -299,10 +300,7 @@ func BuildVerdict(task tasksrvc.Task, runs []ProfileRun, declared []int, cpuMs, 
 	if len(task.Subtasks) == 0 {
 		return buildBinaryVerdict(task, runs, verdict, cpuMs, memKiB)
 	}
-	if len(declared) == 0 {
-		return verdict
-	}
-	verdict.Applicable = true
+	verdict.Applicable = len(declared) > 0
 
 	declaredSet := make(map[int]bool, len(declared))
 	for _, id := range declared {
@@ -335,8 +333,10 @@ func BuildVerdict(task tasksrvc.Task, runs []ProfileRun, declared []int, cpuMs, 
 		Median: scores[len(scores)/2],
 		Max:    scores[len(scores)-1],
 	}
-	verdict.Delta = verdict.Score.Median - verdict.ExpectedPoints
-	verdict.Matches = true
+	if verdict.Applicable {
+		verdict.Delta = verdict.Score.Median - verdict.ExpectedPoints
+		verdict.Matches = true
+	}
 
 	for i := range task.Subtasks {
 		id := i + 1
