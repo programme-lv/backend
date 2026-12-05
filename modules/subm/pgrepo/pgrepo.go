@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/programme-lv/backend/modules/plang"
 	"github.com/programme-lv/backend/modules/subm/domain"
 	"github.com/programme-lv/backend/modules/subm/srvc"
 )
@@ -34,6 +35,16 @@ func (r *pgEvalRepo) StoreEval(ctx context.Context, eval domain.Eval) error {
 	}
 	defer tx.Rollback(ctx)
 
+	if err := storeEval(ctx, tx, eval); err != nil {
+		return err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("commit transaction: %w", err)
+	}
+	return nil
+}
+
+func storeEval(ctx context.Context, tx pgx.Tx, eval domain.Eval) error {
 	// Calculate score info from evaluation
 	scoreInfo := eval.CalculateScore()
 
@@ -80,7 +91,7 @@ func (r *pgEvalRepo) StoreEval(ctx context.Context, eval domain.Eval) error {
 		errorMessage = eval.Error.Message
 	}
 
-	_, err = tx.Exec(ctx, evaluationUpsertQuery,
+	_, err := tx.Exec(ctx, evaluationUpsertQuery,
 		eval.UUID,
 		eval.SubmUUID,
 		eval.Stage,
@@ -188,11 +199,6 @@ func (r *pgEvalRepo) StoreEval(ctx context.Context, eval domain.Eval) error {
 		if err != nil {
 			return fmt.Errorf("insert test: %w", err)
 		}
-	}
-
-	// Commit the transaction
-	if err := tx.Commit(ctx); err != nil {
-		return fmt.Errorf("commit transaction: %w", err)
 	}
 
 	return nil
@@ -374,15 +380,17 @@ func scanSubm(row interface{ Scan(dest ...any) error }) (domain.Subm, error) {
 	return s, err
 }
 
-func isShortIDTaken(err error) bool {
-	var pgErr *pgconn.PgError
-	return errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.ConstraintName == "submissions_short_id_key"
+type submissionExecer interface {
+	Exec(context.Context, string, ...any) (pgconn.CommandTag, error)
 }
 
 // StoreSubm inserts a new submission. If ShortID is empty, a random one is generated
 // and written back onto subm. Unique short_id collisions are retried.
 func (r *pgSubmRepo) StoreSubm(ctx context.Context, subm *domain.Subm) error {
+	return r.storeSubm(ctx, r.pool, subm)
+}
 
+func (r *pgSubmRepo) storeSubm(ctx context.Context, db submissionExecer, subm *domain.Subm) error {
 	provided := subm.ShortID != ""
 	for attempt := 0; attempt < maxShortIDAttempts; attempt++ {
 		if !provided {
@@ -393,11 +401,11 @@ func (r *pgSubmRepo) StoreSubm(ctx context.Context, subm *domain.Subm) error {
 			subm.ShortID = id
 		}
 
-		err := r.insertSubm(ctx, *subm)
+		err := r.insertSubm(ctx, db, *subm)
 		if err == nil {
 			return nil
 		}
-		if isShortIDTaken(err) {
+		if errors.Is(err, domain.ErrShortIDTaken) {
 			if provided {
 				return domain.ErrShortIDTaken
 			}
@@ -409,11 +417,12 @@ func (r *pgSubmRepo) StoreSubm(ctx context.Context, subm *domain.Subm) error {
 	return fmt.Errorf("insert submission: short id collisions")
 }
 
-func (r *pgSubmRepo) insertSubm(ctx context.Context, subm domain.Subm) error {
+func (r *pgSubmRepo) insertSubm(ctx context.Context, db submissionExecer, subm domain.Subm) error {
 	submissionInsertQuery := `
 		INSERT INTO submissions (
 			uuid, short_id, content, author_uuid, task_shortid, lang_shortid, curr_eval_uuid, created_at
 		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+		ON CONFLICT ON CONSTRAINT submissions_short_id_key DO NOTHING
 	`
 
 	var currEvalId *uuid.UUID
@@ -421,7 +430,7 @@ func (r *pgSubmRepo) insertSubm(ctx context.Context, subm domain.Subm) error {
 		currEvalId = &subm.CurrEvalUUID
 	}
 
-	_, err := r.pool.Exec(ctx, submissionInsertQuery,
+	tag, err := db.Exec(ctx, submissionInsertQuery,
 		subm.UUID,
 		subm.ShortID,
 		subm.Content,
@@ -431,7 +440,72 @@ func (r *pgSubmRepo) insertSubm(ctx context.Context, subm domain.Subm) error {
 		currEvalId,
 		subm.CreatedAt,
 	)
-	return err
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return domain.ErrShortIDTaken
+	}
+	return nil
+}
+
+// StoreNewSubmission checks all previous submissions in the same scope and
+// stores the submission and initial evaluation atomically. The transaction
+// lock also serializes concurrent requests from different backend instances.
+func (r *pgSubmRepo) StoreNewSubmission(ctx context.Context, subm *domain.Subm, eval domain.Eval) error {
+	key := plang.NormalizeSource(subm.LangShortID, subm.Content)
+	tx, err := r.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
+	if err != nil {
+		return fmt.Errorf("begin submission transaction: %w", err)
+	}
+	defer tx.Rollback(ctx)
+
+	scope := subm.AuthorUUID.String() + ":" + subm.TaskShortID + ":" + subm.LangShortID
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, scope); err != nil {
+		return fmt.Errorf("lock submission scope: %w", err)
+	}
+	duplicate, err := hasDuplicateSubmission(ctx, tx, *subm, key)
+	if err != nil {
+		return err
+	}
+	if duplicate {
+		return domain.ErrDuplicateSubmission
+	}
+	if err := storeEval(ctx, tx, eval); err != nil {
+		return err
+	}
+	if err := r.storeSubm(ctx, tx, subm); err != nil {
+		return err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("commit submission transaction: %w", err)
+	}
+	return nil
+}
+
+func hasDuplicateSubmission(ctx context.Context, tx pgx.Tx, subm domain.Subm, key string) (bool, error) {
+	// A judging infrastructure error should not prevent a user retrying.
+	rows, err := tx.Query(ctx, `
+		SELECT s.content FROM submissions s
+		LEFT JOIN evaluations e ON e.uuid = s.curr_eval_uuid
+		WHERE s.author_uuid = $1 AND s.task_shortid = $2 AND s.lang_shortid = $3
+		  AND (e.error_type IS NULL OR e.error_type NOT IN ($4, $5))
+	`, subm.AuthorUUID, subm.TaskShortID, subm.LangShortID, domain.ErrorTypeInternal, domain.ErrorTypeTesterUnavailable)
+	if err != nil {
+		return false, fmt.Errorf("query previous submissions: %w", err)
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var content string
+		if err := rows.Scan(&content); err != nil {
+			return false, fmt.Errorf("scan previous submission: %w", err)
+		}
+		if plang.NormalizeSource(subm.LangShortID, content) == key {
+			return true, nil
+		}
+	}
+	return false, rows.Err()
 }
 
 func (r *pgSubmRepo) AssignEval(ctx context.Context, submUuid uuid.UUID, evalUuid uuid.UUID) error {

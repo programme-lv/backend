@@ -59,7 +59,7 @@ type SubmRepo interface {
 	GetSubmByShortID(ctx context.Context, shortID string) (domain.Subm, error)
 	ListSubms(ctx context.Context, limit int, offset int, search string, authorUuid *uuid.UUID, taskShortID string, authorIds []string, taskIds []string, langIds []string, includeAdmin bool) ([]domain.Subm, error)
 	// ListSubmsJoinEval(ctx context.Context, authorUuid *uuid.UUID) ([]domain.SubmJoinEval, error)
-	StoreSubm(ctx context.Context, subm *domain.Subm) error
+	StoreNewSubmission(ctx context.Context, subm *domain.Subm, eval domain.Eval) error
 	CountSubms(ctx context.Context, authorUuid *uuid.UUID, taskShortID string, authorIds []string, taskIds []string, langIds []string, includeAdmin bool) (int, error)
 	LastSubmAt(ctx context.Context) (time.Time, error)
 

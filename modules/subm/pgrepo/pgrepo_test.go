@@ -358,3 +358,152 @@ func TestSubmRepo_StoreSubm_RetriesGeneratedShortID(t *testing.T) {
 	assert.Equal(t, "eeeeee", second.ShortID)
 	assert.Equal(t, 2, calls)
 }
+
+func TestStoreNewSubmissionDuplicate(t *testing.T) {
+	t.Parallel()
+	db := newSampleDB(t)
+	repo := NewPgSubmRepo(db)
+	ctx := context.Background()
+
+	// Existing submissions, including ones stored before duplicate checking,
+	// participate in the comparison.
+	first := sampleSubmWithoutEval()
+	first.LangShortID = "cpp17"
+	first.Content = "int main(){return 0;}"
+	require.NoError(t, repo.StoreSubm(ctx, &first))
+
+	duplicate := sampleSubmWithoutEval()
+	duplicate.LangShortID = first.LangShortID
+	duplicate.Content = "int main() { return 0; /* comment */ }"
+	eval := sampleEval()
+	eval.SubmUUID = duplicate.UUID
+	duplicate.CurrEvalUUID = eval.UUID
+	require.ErrorIs(t, repo.StoreNewSubmission(ctx, &duplicate, eval), domain.ErrDuplicateSubmission)
+	_, err := repo.GetSubm(ctx, duplicate.UUID)
+	require.ErrorIs(t, err, domain.ErrNotFound)
+	var count int
+	require.NoError(t, db.QueryRow(ctx, "SELECT count(*) FROM evaluations WHERE uuid=$1", eval.UUID).Scan(&count))
+	assert.Zero(t, count)
+
+	duplicate.TaskShortID = "different-task"
+	require.NoError(t, repo.StoreNewSubmission(ctx, &duplicate, eval))
+	stored, err := repo.GetSubm(ctx, duplicate.UUID)
+	require.NoError(t, err)
+	assert.Equal(t, duplicate.Content, stored.Content)
+	assert.Equal(t, eval.UUID, stored.CurrEvalUUID)
+
+	changed := sampleSubmWithoutEval()
+	changed.LangShortID = first.LangShortID
+	changed.Content = "int main(){return 1;}"
+	changedEval := sampleEval()
+	changedEval.SubmUUID = changed.UUID
+	changed.CurrEvalUUID = changedEval.UUID
+	require.NoError(t, repo.StoreNewSubmission(ctx, &changed, changedEval))
+
+	otherLang := sampleSubmWithoutEval()
+	otherLang.LangShortID = "java25"
+	otherLang.Content = first.Content
+	otherLangEval := sampleEval()
+	otherLangEval.SubmUUID = otherLang.UUID
+	otherLang.CurrEvalUUID = otherLangEval.UUID
+	require.NoError(t, repo.StoreNewSubmission(ctx, &otherLang, otherLangEval))
+
+	otherUser := sampleSubmWithoutEval()
+	otherUser.AuthorUUID = uuid.New()
+	_, err = db.Exec(ctx, `
+		INSERT INTO users (uuid, firstname, lastname, username, email, bcrypt_pwd)
+		VALUES ($1, 'Other', 'User', 'otheruser', 'other@example.com', 'password')
+	`, otherUser.AuthorUUID)
+	require.NoError(t, err)
+	otherUser.LangShortID = first.LangShortID
+	otherUser.Content = first.Content
+	otherUserEval := sampleEval()
+	otherUserEval.SubmUUID = otherUser.UUID
+	otherUser.CurrEvalUUID = otherUserEval.UUID
+	require.NoError(t, repo.StoreNewSubmission(ctx, &otherUser, otherUserEval))
+}
+
+func TestStoreNewSubmissionConcurrent(t *testing.T) {
+	t.Parallel()
+	db := newSampleDB(t)
+	ctx := context.Background()
+	results := make(chan error, 2)
+	start := make(chan struct{})
+	for _, content := range []string{"int main(){return 0;}", "int main() { return 0; }"} {
+		go func() {
+			repo := NewPgSubmRepo(db)
+			subm := sampleSubmWithoutEval()
+			subm.LangShortID = "cpp17"
+			subm.Content = content
+			eval := sampleEval()
+			eval.SubmUUID = subm.UUID
+			subm.CurrEvalUUID = eval.UUID
+			<-start
+			results <- repo.StoreNewSubmission(ctx, &subm, eval)
+		}()
+	}
+	close(start)
+	first, second := <-results, <-results
+	if first != nil {
+		first, second = second, first
+	}
+	require.NoError(t, first)
+	require.ErrorIs(t, second, domain.ErrDuplicateSubmission)
+	var count int
+	require.NoError(t, db.QueryRow(ctx, "SELECT count(*) FROM submissions").Scan(&count))
+	assert.Equal(t, 1, count)
+	require.NoError(t, db.QueryRow(ctx, "SELECT count(*) FROM evaluations WHERE subm_uuid IS NOT NULL").Scan(&count))
+	assert.Equal(t, 1, count)
+}
+
+func TestStoreNewSubmissionDuplicateWithStandardInclude(t *testing.T) {
+	t.Parallel()
+	db := newSampleDB(t)
+	repo := NewPgSubmRepo(db)
+	ctx := context.Background()
+	first := sampleSubmWithoutEval()
+	first.LangShortID = "cpp17"
+	first.Content = "#include <bits/stdc++.h>\nint main(){int n;std::cin>>n;std::cout<<n;}"
+	require.NoError(t, repo.StoreSubm(ctx, &first))
+
+	retry := sampleSubmWithoutEval()
+	retry.LangShortID = first.LangShortID
+	retry.Content = "#include<bits/stdc++.h>\n// same program\nint main() {\n  int n;\n  std::cin >> n;\n  std::cout << n;\n}"
+	eval := sampleEval()
+	eval.SubmUUID = retry.UUID
+	retry.CurrEvalUUID = eval.UUID
+	require.ErrorIs(t, repo.StoreNewSubmission(ctx, &retry, eval), domain.ErrDuplicateSubmission)
+}
+
+func TestStoreNewSubmissionAllowsInfrastructureRetry(t *testing.T) {
+	t.Parallel()
+	db := newSampleDB(t)
+	repo := NewPgSubmRepo(db)
+	ctx := context.Background()
+
+	for _, errorType := range []domain.EvalErrorType{domain.ErrorTypeInternal, domain.ErrorTypeTesterUnavailable, domain.ErrorTypeCompilation} {
+		first := sampleSubmWithoutEval()
+		first.TaskShortID = string(errorType)
+		first.LangShortID = "cpp17"
+		first.Content = "int main() {}"
+		eval := sampleEval()
+		eval.SubmUUID = first.UUID
+		eval.Error = &domain.EvalError{Type: errorType}
+		first.CurrEvalUUID = eval.UUID
+		require.NoError(t, repo.StoreNewSubmission(ctx, &first, eval))
+
+		retry := sampleSubmWithoutEval()
+		retry.TaskShortID = first.TaskShortID
+		retry.LangShortID = first.LangShortID
+		retry.Content = first.Content
+		retryEval := sampleEval()
+		retryEval.SubmUUID = retry.UUID
+		retry.CurrEvalUUID = retryEval.UUID
+		err := repo.StoreNewSubmission(ctx, &retry, retryEval)
+		if errorType == domain.ErrorTypeCompilation {
+			require.ErrorIs(t, err, domain.ErrDuplicateSubmission)
+		} else {
+			require.NoError(t, err)
+		}
+	}
+}

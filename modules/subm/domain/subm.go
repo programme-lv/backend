@@ -1,10 +1,13 @@
 package domain
 
 import (
+	"errors"
 	"time"
 
 	"github.com/google/uuid"
 )
+
+var ErrDuplicateSubmission = errors.New("duplicate submission")
 
 type Subm struct {
 	UUID         uuid.UUID

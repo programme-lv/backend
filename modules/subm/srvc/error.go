@@ -12,6 +12,11 @@ var ErrSubmTooLong = srvcerror.New(
 	fmt.Sprintf("Maksimālais koda garums ir %d KB.", MaxSubmLengthKB),
 ).SetHttpStatusCode(http.StatusBadRequest)
 
+var ErrDuplicateSubmission = srvcerror.New(
+	"duplicate_submission",
+	"Jūs jau esat iesūtījis šo risinājumu.",
+).SetHttpStatusCode(http.StatusConflict)
+
 var ErrUserNotFound = srvcerror.New(
 	"user_not_found",
 	"Norādītais lietotājs netika atrasts.",
