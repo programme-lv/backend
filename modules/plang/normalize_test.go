@@ -7,8 +7,16 @@ func TestNormalizeSource(t *testing.T) {
 		name, lang, first, second string
 		equal                     bool
 	}{
-		{"cpp formatting", "cpp17", "int main(){return 0;}", "int main() {\n // comment\n return /* comment */ 0;\n}", true},
+		{"cpp formatting", "cpp17", "#include<iostream>\nint main(){return 0;}", "#include <iostream> // header\nint main() {\n // comment\n return /* comment */ 0;\n}", true},
+		{"cpp standard io", "cpp17", "#include <bits/stdc++.h>\nusing namespace std;\nint main(){int a,b; cin >> a >> b; cout << a+b << '\\n';}", "#include<bits/stdc++.h>\nusing namespace std;\n// read and print\nint main() {\n    int a, b;\n    cin >> a >> b; // input\n    cout << a + b << '\\n';\n}", true},
 		{"cpp included macros may stringify", "cpp17", "#include \"header.h\"\nS(a+b)", "#include \"header.h\"\nS(a + b)", false},
+		{"cpp nonstandard angle header fallback", "cpp17", "#include <other.h>\nint x=1;", "#include <other.h>\nint x = 1;", false},
+		{"cpp standard macro stringify", "cpp17", "#include <cassert>\nint main(){assert(a+b);}", "#include <cassert>\nint main(){assert(a + b);}", false},
+		{"cpp standard macro location", "cpp17", "#include <cassert>\nint main(){assert(a);}", "#include <cassert>\n\nint main(){assert(a);}", false},
+		{"cpp macro with comment location", "cpp17", "#include <cassert>\nint main(){assert /* comment */ (a);}", "#include <cassert>\n\nint main(){assert /* comment */ (a);}", false},
+		{"cpp nested macro stringify", "cpp17", "#include <cassert>\nint main(){assert(f(1+2));}", "#include <cassert>\nint main(){assert(f(1 + 2));}", false},
+		{"cpp potential header macro", "cpp17", "#include <iostream>\nS(a+b);", "#include <iostream>\nS(a + b);", false},
+		{"cpp source location", "cpp17", "#include <iostream>\nauto x=std::source_location::current();", "#include <iostream>\n\nauto x=std::source_location::current();", false},
 		{"cpp string", "cpp17", `cout << "hello world";`, `cout << "helloworld";`, false},
 		{"cpp comment in string", "cpp17", `cout << "a // b";`, `cout<<"a // b"; // hi`, true},
 		{"cpp raw string", "cpp17", `cout<<R"tag(a /* b */)tag";`, `cout << R"tag(a /* b */)tag";`, true},

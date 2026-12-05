@@ -456,6 +456,25 @@ func TestStoreNewSubmissionConcurrent(t *testing.T) {
 	assert.Equal(t, 1, count)
 }
 
+func TestStoreNewSubmissionDuplicateWithStandardInclude(t *testing.T) {
+	t.Parallel()
+	db := newSampleDB(t)
+	repo := NewPgSubmRepo(db)
+	ctx := context.Background()
+	first := sampleSubmWithoutEval()
+	first.LangShortID = "cpp17"
+	first.Content = "#include <bits/stdc++.h>\nint main(){int n;std::cin>>n;std::cout<<n;}"
+	require.NoError(t, repo.StoreSubm(ctx, &first))
+
+	retry := sampleSubmWithoutEval()
+	retry.LangShortID = first.LangShortID
+	retry.Content = "#include<bits/stdc++.h>\n// same program\nint main() {\n  int n;\n  std::cin >> n;\n  std::cout << n;\n}"
+	eval := sampleEval()
+	eval.SubmUUID = retry.UUID
+	retry.CurrEvalUUID = eval.UUID
+	require.ErrorIs(t, repo.StoreNewSubmission(ctx, &retry, eval), domain.ErrDuplicateSubmission)
+}
+
 func TestStoreNewSubmissionAllowsInfrastructureRetry(t *testing.T) {
 	t.Parallel()
 	db := newSampleDB(t)

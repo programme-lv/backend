@@ -52,37 +52,78 @@ var javaTokens = regexp.MustCompile(`^(?:` +
 var cppRawStart = regexp.MustCompile(`^(?:u8|u|U|L)?R"([^ ()\\\t\r\n]{0,16})\(`)
 var identifierStart = regexp.MustCompile(`^` + identifier)
 var cppLineSplice = regexp.MustCompile(`\\[ \t]*\r?\n`)
+var cppInclude = regexp.MustCompile(`^#[ \t]*include[ \t]*(<[^>\n]+>)[ \t\r]*(?://.*)?$`)
+var cppAssert = regexp.MustCompile(`\bassert\b`)
+
+// Keep this allowlist intentionally bounded: arbitrary headers can define
+// location-sensitive macros whose behavior depends on otherwise ignored lines.
+var cppStandardHeaders = map[string]bool{
+	"<bits/stdc++.h>": true, "<iostream>": true, "<algorithm>": true,
+	"<vector>": true, "<string>": true, "<map>": true, "<set>": true,
+	"<unordered_map>": true, "<unordered_set>": true, "<queue>": true,
+	"<stack>": true, "<deque>": true, "<array>": true, "<utility>": true,
+	"<tuple>": true, "<cmath>": true, "<cstdio>": true, "<cstdlib>": true,
+	"<cstring>": true, "<cassert>": true, "<climits>": true, "<limits>": true,
+	"<numeric>": true, "<functional>": true, "<iomanip>": true, "<sstream>": true,
+	"<bitset>": true, "<random>": true, "<chrono>": true,
+}
 
 func normalizeCLike(source string, tokens *regexp.Regexp, cpp bool) string {
-	// Included headers can define stringifying macros, so even ordinary
-	// whitespace in their arguments may be significant. Fall back for all
-	// preprocessor directives as well as other ambiguous lexical forms.
+	// Location-sensitive constructs and ambiguous lexical forms require exact
+	// comparison. Other directives are checked individually below.
 	if strings.ContainsRune(source, 0) || hasBareCR(source) ||
-		(cpp && (strings.Contains(source, "#") || cppLineSplice.MatchString(source) ||
+		(cpp && (cppLineSplice.MatchString(source) ||
 			strings.Contains(source, "??") || strings.Contains(source, "%:") ||
 			strings.Contains(source, `\u`) || strings.Contains(source, `\U`) ||
 			strings.Contains(source, "<::") || strings.Contains(source, "__LINE__") ||
-			strings.Contains(source, "__builtin_LINE") || strings.Contains(source, "source_location"))) ||
+			strings.Contains(source, "__builtin_LINE") || strings.Contains(source, "source_location") ||
+			cppAssert.MatchString(source))) ||
 		(!cpp && (strings.Contains(source, `\u`) || strings.Contains(source, `"""`))) {
 		return exactSource(source)
 	}
 	var key strings.Builder
 	key.WriteString(tokenPrefix)
+	lineStart, whitespace := true, false
+	depth := 0
+	previous := ""
+	// Standard headers can define stringifying macros (notably assert).
+	// Preserve whitespace presence inside all possible call arguments, including
+	// nested parentheses, whenever the source may contain a directive.
+	preserveArgSpace := cpp && strings.Contains(source, "#")
 	for rest := source; rest != ""; {
 		switch {
 		case rest[0] == '\n':
+			lineStart, whitespace = true, true
 			rest = rest[1:]
 		case strings.ContainsRune(" \t\r\v\f", rune(rest[0])):
+			whitespace = true
 			rest = rest[1:]
 		case strings.HasPrefix(rest, "//"):
+			whitespace = true
 			rest = rest[lineEnd(rest):]
 		case strings.HasPrefix(rest, "/*"):
 			end := strings.Index(rest[2:], "*/")
 			if end < 0 {
 				return exactSource(source)
 			}
+			lineStart = lineStart || strings.Contains(rest[:end+4], "\n")
+			whitespace = true
 			rest = rest[end+4:]
+		case cpp && lineStart && rest[0] == '#':
+			end := lineEnd(rest)
+			include := cppInclude.FindStringSubmatch(rest[:end])
+			if include == nil || !cppStandardHeaders[include[1]] {
+				return exactSource(source)
+			}
+			key.WriteString("\x00directive\x00#include ")
+			key.WriteString(include[1])
+			key.WriteByte(0)
+			rest = rest[end:]
+			whitespace = false
 		default:
+			if cpp && rest[0] == '#' {
+				return exactSource(source)
+			}
 			match := ""
 			if cpp {
 				if raw := cppRawStart.FindStringSubmatch(rest); raw != nil {
@@ -101,8 +142,20 @@ func normalizeCLike(source string, tokens *regexp.Regexp, cpp bool) string {
 			if match == "" {
 				return exactSource(source)
 			}
+			if preserveArgSpace && whitespace && depth > 0 &&
+				(depth > 1 || (previous != "(" && match != ")")) {
+				key.WriteString("\x00space\x00")
+			}
 			key.WriteString(match)
 			key.WriteByte(0)
+			if cpp {
+				if match == "(" {
+					depth++
+				} else if match == ")" && depth > 0 {
+					depth--
+				}
+			}
+			previous, lineStart, whitespace = match, false, false
 			rest = rest[len(match):]
 		}
 	}
