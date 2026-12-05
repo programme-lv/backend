@@ -52,11 +52,10 @@ func (s *submSrvc) SubmitSol(ctx context.Context, p SubmitSolParams) srvcerror.E
 			}
 			return user.Username, nil
 		},
-		GetTask:          s.taskSrvc.GetTask,
-		StoreSubm:        s.submRepo.StoreSubm,
-		StoreEval:        s.evalRepo.StoreEval,
-		BcastSubmCreated: s.broadcastSubmCreated,
-		EnqueueExec:      s.enqueueExecAndListen,
+		GetTask:            s.taskSrvc.GetTask,
+		StoreNewSubmission: s.submRepo.StoreNewSubmission,
+		BcastSubmCreated:   s.broadcastSubmCreated,
+		EnqueueExec:        s.enqueueExecAndListen,
 	}
 	if notifyAfterQuiet {
 		submitSolCmd.NotifyActivity = func(subm domain.Subm, username string) {
@@ -68,12 +67,11 @@ func (s *submSrvc) SubmitSol(ctx context.Context, p SubmitSolParams) srvcerror.E
 }
 
 type submitSolCmdHandler struct {
-	GetAuthorUsername func(ctx context.Context, uuid uuid.UUID) (string, srvcerror.E)
-	GetTask           func(ctx context.Context, shortId string) (tasksrvc.Task, srvcerror.E)
-	StoreSubm         func(ctx context.Context, subm *domain.Subm) error
-	StoreEval         func(ctx context.Context, eval domain.Eval) error
-	BcastSubmCreated  func(subm domain.Subm)
-	EnqueueExec       func(ctx context.Context, eval domain.Eval, srcCode string, prLangId string) srvcerror.E
+	GetAuthorUsername  func(ctx context.Context, uuid uuid.UUID) (string, srvcerror.E)
+	GetTask            func(ctx context.Context, shortId string) (tasksrvc.Task, srvcerror.E)
+	StoreNewSubmission func(ctx context.Context, subm *domain.Subm, eval domain.Eval) error
+	BcastSubmCreated   func(subm domain.Subm)
+	EnqueueExec        func(ctx context.Context, eval domain.Eval, srcCode string, prLangId string) srvcerror.E
 
 	// NotifyActivity is called after a submission is stored. It must not
 	// affect submission handling.
@@ -130,15 +128,11 @@ func (h submitSolCmdHandler) Handle(ctx context.Context, p SubmitSolParams) srvc
 	eval := domain.NewEval(evalUuid, submEntity.UUID, t)
 	eval.AddExamples(t)
 
-	storeEvalErr := h.StoreEval(ctx, eval)
-	if storeEvalErr != nil {
-		action := "store evaluation"
-		log.Error(action, "eval_uuid", evalUuid, "error", storeEvalErr)
-		return srvcerror.InternalServerError()
-	}
-
-	storeSubmErr := h.StoreSubm(ctx, &submEntity)
+	storeSubmErr := h.StoreNewSubmission(ctx, &submEntity, eval)
 	if storeSubmErr != nil {
+		if errors.Is(storeSubmErr, domain.ErrDuplicateSubmission) {
+			return ErrDuplicateSubmission
+		}
 		action := "store submission"
 		log.Error(action, "subm_uuid", p.UUID, "error", storeSubmErr)
 		return srvcerror.InternalServerError()
@@ -255,19 +249,17 @@ func (s *submSrvc) enqueueExecAndListen(ctx context.Context, eval domain.Eval, s
 		},
 	)
 	if err != nil {
-		s.inProgrEval.delete(eval.UUID) // remove from map if enqueue fails
-
 		action := "enqueue execution"
 		log.Error(action, "eval_uuid", eval.UUID, "error", err)
+		s.recordDispatchFailure(ctx, eval)
 		return srvcerror.InternalServerError()
 	}
 
 	ch, listenErr := s.execSrvc.Listen(ctx, eval.UUID)
 	if listenErr != nil {
-		s.inProgrEval.delete(eval.UUID) // remove from map if listen fails
-
 		action := "subscribe to execution"
 		log.Error(action, "eval_uuid", eval.UUID, "error", listenErr)
+		s.recordDispatchFailure(ctx, eval)
 		return srvcerror.InternalServerError()
 	}
 
@@ -293,6 +285,21 @@ func (s *submSrvc) enqueueExecAndListen(ctx context.Context, eval domain.Eval, s
 	}(ch)
 
 	return nil
+}
+
+func (s *submSrvc) recordDispatchFailure(ctx context.Context, eval domain.Eval) {
+	s.inProgrEval.delete(eval.UUID)
+	eval.Stage = domain.EvalStageFinished
+	eval.Error = &domain.EvalError{Type: domain.ErrorTypeInternal}
+
+	// A cancelled submit request must still leave a retryable evaluation.
+	storeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	if err := s.evalRepo.StoreEval(storeCtx, eval); err != nil {
+		ctxlog.FromContext(ctx).Error("store dispatch failure", "eval_uuid", eval.UUID, "error", err)
+		return
+	}
+	s.broadcastEvalUpdate(eval)
 }
 
 func constructExecEnqueueTests(
@@ -379,6 +386,7 @@ func (h procExecEvCmdHandler) Handle(ctx context.Context, p procExecEvParams) er
 
 	final := false
 	final = final || p.Event.Type() == exec.InternalServerErrorType
+	final = final || p.Event.Type() == exec.TesterUnavailableType
 	final = final || p.Event.Type() == exec.CompilationErrorType
 	final = final || p.Event.Type() == exec.FinishedTestingType
 
