@@ -251,6 +251,7 @@ func (r *pgEvalRepo) GetEval(ctx context.Context, evalUUID uuid.UUID) (domain.Ev
 		SELECT points, description, st_tests
 		FROM eval_subtasks
 		WHERE evaluation_uuid = $1
+		ORDER BY id
 	`
 	subtaskRows, err := r.pool.Query(ctx, subtasksQuery, evalUUID)
 	if err != nil {
@@ -275,6 +276,7 @@ func (r *pgEvalRepo) GetEval(ctx context.Context, evalUUID uuid.UUID) (domain.Ev
 		SELECT points, subtasks, tg_tests
 		FROM eval_test_groups
 		WHERE evaluation_uuid = $1
+		ORDER BY id
 	`
 	groupRows, err := r.pool.Query(ctx, testGroupsQuery, evalUUID)
 	if err != nil {
