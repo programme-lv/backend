@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"github.com/peterldowns/pgtestdb"
@@ -110,6 +111,17 @@ func TestRenamePreservesHistoryAndAssets(t *testing.T) {
 	require.DirExists(t, filepath.Join(m.Root, "archive/tasks/lio2025seifs-final"))
 	_, err = storage.Lock(m.Root)
 	require.Error(t, err, "maintenance must not overlap another storage owner")
+}
+
+// Rename changes tasks.short_id and relies on the database to update the rest.
+func TestEveryTaskReferenceFollowsRename(t *testing.T) {
+	_, pool, _ := setup(t)
+	rows, err := pool.Query(context.Background(), `SELECT conrelid::regclass::text FROM pg_constraint
+		WHERE contype = 'f' AND confrelid = 'tasks'::regclass AND confupdtype <> 'c'`)
+	require.NoError(t, err)
+	tables, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	require.NoError(t, err)
+	require.Empty(t, tables, "foreign keys to tasks need ON UPDATE CASCADE")
 }
 
 func TestRenameRecoversAcrossFilesystemBoundary(t *testing.T) {
