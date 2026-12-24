@@ -2,17 +2,19 @@ module github.com/programme-lv/backend
 
 go 1.25.0
 
+toolchain go1.27.5
+
 require (
 	github.com/KarpelesLab/gowebp v0.1.1
 	github.com/felixge/httpsnoop v1.0.4
-	github.com/go-chi/chi/v5 v5.2.4
+	github.com/go-chi/chi/v5 v5.5.0
 	github.com/go-chi/cors v1.2.2
 	github.com/golang-jwt/jwt/v5 v5.3.1
 	github.com/golang-migrate/migrate/v4 v4.19.1
 	github.com/google/uuid v1.6.0
 	github.com/jackc/pgx/v5 v5.9.2
 	github.com/joho/godotenv v1.5.1
-	github.com/klauspost/compress v1.19.1
+	github.com/klauspost/compress v1.21.0
 	github.com/lib/pq v1.10.9
 	github.com/lmittmann/tint v1.1.2
 	github.com/nats-io/nats.go v1.48.0
