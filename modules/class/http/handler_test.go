@@ -143,11 +143,13 @@ type task struct {
 }
 
 type classData struct {
-	ID       int64  `json:"id"`
-	Name     string `json:"name"`
-	JoinCode string `json:"join_code"`
-	Tasks    []task `json:"tasks"`
-	Members  []struct {
+	ID        int64    `json:"id"`
+	Name      string   `json:"name"`
+	JoinCode  string   `json:"join_code"`
+	TaskCount int      `json:"task_count"`
+	TaskIDs   []string `json:"task_ids"`
+	Tasks     []task   `json:"tasks"`
+	Members   []struct {
 		UUID      uuid.UUID        `json:"uuid"`
 		Username  string           `json:"username"`
 		Firstname string           `json:"firstname"`
@@ -247,6 +249,24 @@ func TestClassValidation(t *testing.T) {
 	var c classData
 	e.call(anna, http.MethodGet, path, nil, &c)
 	require.Empty(t, c.Tasks, "a rejected request must not assign anything")
+}
+
+func TestClassListNamesAssignedTasks(t *testing.T) {
+	e := newEnv(t)
+	anna := e.teacher("anna")
+	e.task("summa", "Summa")
+	e.task("cikls", "Cikls")
+	c, path := e.createClass(anna, "10.a")
+	require.Equal(t, []string{}, c.TaskIDs)
+	e.createClass(anna, "10.b")
+	e.ok(anna, http.MethodPost, path+"/tasks", assign("2026-12-31", "summa", "cikls"))
+
+	var classes []classData
+	e.call(anna, http.MethodGet, "/classes", nil, &classes)
+	require.Len(t, classes, 2)
+	require.Equal(t, []string{"cikls", "summa"}, classes[0].TaskIDs)
+	require.Equal(t, 2, classes[0].TaskCount)
+	require.Equal(t, []string{}, classes[1].TaskIDs)
 }
 
 func TestClassIsVisibleOnlyToItsTeacher(t *testing.T) {

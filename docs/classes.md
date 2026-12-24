@@ -34,6 +34,9 @@ Pupils use their own accounts and join with a code.
 Assigning a task again only moves its due date. One missing task rejects the
 whole request.
 
+Class lists and details include `task_ids`, so that the task page can tell which
+classes already have the task.
+
 ## Results
 
 The best finished submission counts: most points, then the earliest. Results

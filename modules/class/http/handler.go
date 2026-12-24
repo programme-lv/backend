@@ -82,11 +82,12 @@ type scoreView struct {
 }
 
 type classView struct {
-	ID          int64  `json:"id"`
-	Name        string `json:"name"`
-	JoinCode    string `json:"join_code"`
-	MemberCount int    `json:"member_count"`
-	TaskCount   int    `json:"task_count"`
+	ID          int64    `json:"id"`
+	Name        string   `json:"name"`
+	JoinCode    string   `json:"join_code"`
+	MemberCount int      `json:"member_count"`
+	TaskCount   int      `json:"task_count"`
+	TaskIDs     []string `json:"task_ids"`
 }
 
 type memberView struct {
@@ -132,7 +133,8 @@ func toClassView(c class.Class) classView {
 		Name:        c.Name,
 		JoinCode:    c.JoinCode,
 		MemberCount: c.MemberCount,
-		TaskCount:   c.TaskCount,
+		TaskCount:   len(c.TaskIDs),
+		TaskIDs:     c.TaskIDs,
 	}
 }
 

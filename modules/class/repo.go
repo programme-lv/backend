@@ -105,7 +105,7 @@ func (r *pgRepo) SetTeacher(ctx context.Context, username string, isTeacher bool
 
 const classColumns = `c.id, c.name, c.join_code,
 	(SELECT count(*) FROM class_members m WHERE m.class_id = c.id),
-	(SELECT count(*) FROM class_tasks ct WHERE ct.class_id = c.id)`
+	ARRAY(SELECT ct.task_short_id FROM class_tasks ct WHERE ct.class_id = c.id ORDER BY ct.task_short_id)`
 
 func (r *pgRepo) ListClasses(ctx context.Context, teacher uuid.UUID) ([]Class, error) {
 	rows, err := r.pool.Query(ctx, `
@@ -125,7 +125,7 @@ func (r *pgRepo) GetClass(ctx context.Context, teacher uuid.UUID, classID int64)
 		SELECT `+classColumns+`
 		FROM classes c JOIN users t ON t.uuid = c.teacher_uuid AND t.is_teacher
 		WHERE c.id = $1 AND c.teacher_uuid = $2`, classID, teacher).
-		Scan(&c.ID, &c.Name, &c.JoinCode, &c.MemberCount, &c.TaskCount)
+		Scan(&c.ID, &c.Name, &c.JoinCode, &c.MemberCount, &c.TaskIDs)
 	if err != nil {
 		return Class{}, fmt.Errorf("get class %d: %w", classID, err)
 	}
@@ -133,7 +133,7 @@ func (r *pgRepo) GetClass(ctx context.Context, teacher uuid.UUID, classID int64)
 }
 
 func (r *pgRepo) CreateClass(ctx context.Context, teacher uuid.UUID, name, joinCode string) (Class, error) {
-	c := Class{Name: name, JoinCode: joinCode}
+	c := Class{Name: name, JoinCode: joinCode, TaskIDs: []string{}}
 	err := r.pool.QueryRow(ctx, `
 		INSERT INTO classes (teacher_uuid, name, join_code) VALUES ($1, $2, $3)
 		RETURNING id`, teacher, name, joinCode).Scan(&c.ID)

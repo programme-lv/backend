@@ -16,7 +16,7 @@ type Class struct {
 	Name        string
 	JoinCode    string
 	MemberCount int
-	TaskCount   int
+	TaskIDs     []string
 }
 
 // Details is everything a teacher sees on the class page.
