@@ -5,8 +5,9 @@ alwaysApply: true
 
 # Container releases
 
-Docker images are published **only** when an annotated SemVer git tag matching `v*` is pushed.
-Merges to `main` do not build or push images.
+Each source tree is built once: a pull request builds and pushes `tree-<git tree hash>`.
+Pushing an annotated SemVer git tag matching `v*` adds the version tags to that image.
+Merges to `main` never create version tags or deploy.
 
 ## Versioning
 
@@ -21,10 +22,11 @@ Merges to `main` do not build or push images.
 
 1. Merge the release commit to `main` via PR (ruleset `pr-only main`).
 2. Create an annotated tag on that commit, e.g. `git tag -a v1.2.0 -m "v1.2.0" && git push origin v1.2.0`.
-3. Workflow `.github/workflows/publish-ghcr.yml` builds and pushes to `ghcr.io/programme-lv/backend` with tags: the SemVer ref, short SHA, and mutable `latest`.
+3. Workflow `.github/workflows/publish-ghcr.yml` tags the existing `ghcr.io/programme-lv/backend:tree-*` image with the SemVer ref, short SHA, and mutable `latest`. It builds first only if that tree has no image.
 
 ## Deploy
 
+- Never deploy a `tree-*` tag; it may come from an unmerged pull request.
 - Pin production Compose to the SemVer tag, e.g. `ghcr.io/programme-lv/backend:v1.2.0`.
 - Never deploy `:latest` in production.
 - `docker compose restart` does not pull new images. Use `docker compose pull && docker compose up -d`.
