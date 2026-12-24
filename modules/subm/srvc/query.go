@@ -151,6 +151,16 @@ func (s *submSrvc) redactSubmContent(ctx context.Context, subm domain.Subm) (dom
 
 	userHasSolvedTheTask := false
 	userUUID, authErr := auth.GetUserUuidFromCtx(ctx)
+	if authErr == nil && userUUID != subm.AuthorUUID && s.codeAccess != nil {
+		allowed, accessErr := s.codeAccess(ctx, userUUID, subm.AuthorUUID, subm.TaskShortID)
+		if accessErr != nil {
+			log.Error("check code access", "error", accessErr)
+			return domain.Subm{}, srvcerror.InternalServerError()
+		}
+		if allowed {
+			return subm, nil
+		}
+	}
 	if authErr == nil && userUUID != subm.AuthorUUID {
 		userMaxScores, maxScoreErr := s.GetMaxScorePerTask(ctx, userUUID)
 		if maxScoreErr != nil {

@@ -12,6 +12,8 @@ import (
 	"github.com/lmittmann/tint"
 	"github.com/programme-lv/backend/common/ctxlog"
 	"github.com/programme-lv/backend/conf"
+	"github.com/programme-lv/backend/modules/class"
+	classhttp "github.com/programme-lv/backend/modules/class/http"
 	"github.com/programme-lv/backend/modules/exec"
 	exechttp "github.com/programme-lv/backend/modules/exec/http"
 	planghttp "github.com/programme-lv/backend/modules/plang/http"
@@ -136,7 +138,10 @@ func main() {
 		)
 	}
 
-	submHttpHandler := newSubmHttpHandler(userSrvc, taskSrvc, execSrvc, submNotifier, ntfyCfg.QuietPeriod)
+	classRepo := class.NewPgRepo(pgPool)
+	classHttpHandler := classhttp.NewHandler(class.NewService(classRepo))
+
+	submHttpHandler := newSubmHttpHandler(userSrvc, taskSrvc, execSrvc, submNotifier, ntfyCfg.QuietPeriod, classRepo.TeachesAuthor)
 	communityStatsSrvc := srvc.NewCommunityStatsService(submpgrepo.NewPgCommunityStatsRepo(pgPool))
 	taskHttpHandler := taskhttp.NewTaskHttpHandler(
 		taskSrvc,
@@ -166,6 +171,7 @@ func main() {
 		userHttpHandler,
 		execHttpHandler,
 		plangHttpHandler,
+		classHttpHandler,
 		jwtKey,
 		adminAPIKey,
 		cookieSecure,
@@ -194,6 +200,7 @@ func newSubmHttpHandler(
 	execSrvc exec.CodeExecutionService,
 	notifier notify.SubmissionNotifier,
 	quietPeriod time.Duration,
+	codeAccess srvc.CodeAccess,
 ) *submhttp.SubmHttpHandler {
 	pgPool, err := conf.GetPgxPoolFromEnv()
 	if err != nil {
@@ -210,6 +217,7 @@ func newSubmHttpHandler(
 		submPgRepo,
 		evalPgRepo,
 		srvc.WithSubmissionNotifier(notifier, quietPeriod),
+		srvc.WithCodeAccess(codeAccess),
 	)
 
 	profilePgRepo := submpgrepo.NewPgProfileRepo(pgPool)

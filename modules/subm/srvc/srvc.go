@@ -47,6 +47,8 @@ type submSrvc struct {
 
 	inProgrEval *evalCache
 
+	codeAccess CodeAccess
+
 	notifier       notify.SubmissionNotifier
 	quietPeriod    time.Duration
 	notifyMu       sync.Mutex
@@ -90,6 +92,18 @@ func WithSubmissionNotifier(notifier notify.SubmissionNotifier, quietPeriod time
 		}
 		s.notifier = notifier
 		s.quietPeriod = quietPeriod
+	}
+}
+
+// CodeAccess reports whether viewer may read the code author submitted for a
+// task although viewer has not solved it.
+type CodeAccess func(ctx context.Context, viewer, author uuid.UUID, taskShortID string) (bool, error)
+
+// WithCodeAccess adds a reason to show submission code besides being its
+// author or having solved the task.
+func WithCodeAccess(access CodeAccess) SrvcOption {
+	return func(s *submSrvc) {
+		s.codeAccess = access
 	}
 }
 

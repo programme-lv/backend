@@ -23,7 +23,7 @@ func (s *userSrvc) UpdateProfile(ctx context.Context, userUUID uuid.UUID, firstn
 	var row dbUser
 	scanErr := s.postgres.QueryRow(ctx, `
 		UPDATE users SET firstname = $1, lastname = $2 WHERE uuid = $3
-		RETURNING uuid, firstname, lastname, username, email, bcrypt_pwd, created_at, email_verified, hide_task_tags
+		RETURNING uuid, firstname, lastname, username, email, bcrypt_pwd, created_at, email_verified, hide_task_tags, is_teacher
 	`, firstname, lastname, userUUID).Scan(
 		&row.UUID,
 		&row.Firstname,
@@ -34,6 +34,7 @@ func (s *userSrvc) UpdateProfile(ctx context.Context, userUUID uuid.UUID, firstn
 		&row.CreatedAt,
 		&row.EmailVerified,
 		&row.HideTaskTags,
+		&row.IsTeacher,
 	)
 	if scanErr != nil {
 		if errors.Is(scanErr, pgx.ErrNoRows) {
@@ -51,5 +52,6 @@ func (s *userSrvc) UpdateProfile(ctx context.Context, userUUID uuid.UUID, firstn
 		Lastname:      &row.Lastname,
 		EmailVerified: row.EmailVerified,
 		HideTaskTags:  row.HideTaskTags,
+		IsTeacher:     row.IsTeacher,
 	}, nil
 }

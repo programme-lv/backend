@@ -17,6 +17,7 @@ type User struct {
 	Lastname      *string `json:"lastname"`
 	EmailVerified bool    `json:"email_verified"`
 	HideTaskTags  *bool   `json:"hide_task_tags,omitempty"`
+	IsTeacher     bool    `json:"is_teacher"`
 }
 
 func toHTTPUser(u *user.User) User {
@@ -28,6 +29,7 @@ func toHTTPUser(u *user.User) User {
 		Lastname:      u.Lastname,
 		EmailVerified: u.EmailVerified,
 		HideTaskTags:  &u.HideTaskTags,
+		IsTeacher:     u.IsTeacher,
 	}
 }
 

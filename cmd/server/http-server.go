@@ -23,6 +23,7 @@ type httpServer struct {
 	userHTTPHandler  httpRouteRegistrar
 	execHTTPHandler  httpRouteRegistrar
 	plangHTTPHandler httpRouteRegistrar
+	classHTTPHandler authenticatedHTTPRouteRegistrar
 	router           *chi.Mux
 	jwtKey           []byte
 	adminAPIKey      []byte
@@ -36,6 +37,7 @@ func newHTTPServer(
 	userHTTPHandler httpRouteRegistrar,
 	execHTTPHandler httpRouteRegistrar,
 	plangHTTPHandler httpRouteRegistrar,
+	classHTTPHandler authenticatedHTTPRouteRegistrar,
 	jwtKey []byte,
 	adminAPIKey []byte,
 	cookieSecure bool,
@@ -62,6 +64,7 @@ func newHTTPServer(
 		userHTTPHandler:  userHTTPHandler,
 		execHTTPHandler:  execHTTPHandler,
 		plangHTTPHandler: plangHTTPHandler,
+		classHTTPHandler: classHTTPHandler,
 		router:           router,
 		jwtKey:           jwtKey,
 		adminAPIKey:      adminAPIKey,
@@ -97,4 +100,5 @@ func (s *httpServer) routes() {
 	s.userHTTPHandler.RegisterRoutes(s.router)
 	s.execHTTPHandler.RegisterRoutes(s.router)
 	s.plangHTTPHandler.RegisterRoutes(s.router)
+	s.classHTTPHandler.RegisterRoutes(s.router, s.jwtKey, s.adminAPIKey, s.cookieSecure, s.pwdChangedAt)
 }
