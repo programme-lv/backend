@@ -217,6 +217,40 @@ func TestTaskPgRepo(t *testing.T) {
 
 }
 
+// Postgres returns rows in any order it likes unless told otherwise. Updating a
+// row moves it on disk, which used to shuffle the tests of renamed tasks.
+func TestGetTaskKeepsOrderWhenRowsMove(t *testing.T) {
+	ctx := context.Background()
+	pool := testutil.MustGetMigratedTestPostgresDb(t)
+	repo := repo.NewTaskPgRepo(pool)
+
+	task := srvc.Task{ShortId: "moved", FullName: map[string]string{"lv": "Moved"}, CpuTimeLimSecs: 1, MemLimMegabytes: 256}
+	for i := 1; i <= 4; i++ {
+		task.Tests = append(task.Tests, srvc.Test{InpSha2: fmt.Sprintf("in%d", i), AnsSha2: fmt.Sprintf("out%d", i)})
+		task.Examples = append(task.Examples, srvc.Example{Input: fmt.Sprint(i), Output: fmt.Sprint(i)})
+		task.Subtasks = append(task.Subtasks, srvc.Subtask{Score: i, TestIDs: []int{i}, Descriptions: map[string]string{"lv": fmt.Sprint(i)}})
+		task.TestGroups = append(task.TestGroups, srvc.TestGroup{Points: i, TestIDs: []int{i}})
+		task.VisInpSubtasks = append(task.VisInpSubtasks, srvc.VisibleInputSubtask{SubtaskId: i, Tests: []srvc.VisInpSubtaskTest{{TestId: i, Input: fmt.Sprint(i)}}})
+	}
+	require.NoError(t, repo.CreateTask(ctx, task))
+
+	for _, table := range []string{"task_tests", "task_examples", "task_subtasks", "task_test_groups", "task_vis_inp_subtasks"} {
+		_, err := pool.Exec(ctx, fmt.Sprintf(`UPDATE %[1]s SET task_short_id = task_short_id
+			WHERE id = (SELECT min(id) FROM %[1]s WHERE task_short_id = 'moved')`, table))
+		require.NoError(t, err)
+	}
+
+	got, err := repo.GetTask(ctx, "moved")
+	require.NoError(t, err)
+	assert.Equal(t, task.Tests, got.Tests)
+	assert.Equal(t, task.TestGroups, got.TestGroups)
+	assert.Equal(t, task.Subtasks, got.Subtasks)
+	assert.Equal(t, task.VisInpSubtasks, got.VisInpSubtasks)
+	for i, example := range got.Examples {
+		assert.Equal(t, fmt.Sprint(i+1), example.Input)
+	}
+}
+
 func TestListOriginCountsGroupsByOrganization(t *testing.T) {
 	pool := testutil.MustGetMigratedTestPostgresDb(t)
 	repo := repo.NewTaskPgRepo(pool)

@@ -170,6 +170,7 @@ func (r *taskPgRepo) GetTask(ctx context.Context, shortId string) (srvc.Task, er
 		SELECT lang, info, COALESCE(info_short, '')
 		FROM task_origin_notes 
 		WHERE task_short_id = $1
+		ORDER BY id
 	`, shortId)
 	if err != nil {
 		return t, fmt.Errorf("load origin notes: %w", err)
@@ -189,6 +190,7 @@ func (r *taskPgRepo) GetTask(ctx context.Context, shortId string) (srvc.Task, er
 		SELECT id, lang_iso639, story, input, output, notes, scoring, talk, example 
 		FROM task_md_statements 
 		WHERE task_short_id = $1
+		ORDER BY id
 	`, shortId)
 	if err != nil {
 		return t, fmt.Errorf("load markdown statements: %w", err)
@@ -209,6 +211,7 @@ func (r *taskPgRepo) GetTask(ctx context.Context, shortId string) (srvc.Task, er
 		SELECT sha256, file_name, width_px, height_px, filesize_bytes
 		FROM task_images 
 		WHERE task_short_id = $1
+		ORDER BY file_name
 	`, shortId)
 	if err != nil {
 		return t, fmt.Errorf("load task images: %w", err)
@@ -254,6 +257,7 @@ func (r *taskPgRepo) GetTask(ctx context.Context, shortId string) (srvc.Task, er
 		SELECT id, external_subtask_id 
 		FROM task_vis_inp_subtasks 
 		WHERE task_short_id = $1
+		ORDER BY id
 	`, shortId)
 	if err != nil {
 		return t, fmt.Errorf("load visible input subtasks: %w", err)
@@ -272,6 +276,7 @@ func (r *taskPgRepo) GetTask(ctx context.Context, shortId string) (srvc.Task, er
 			SELECT test_id, input 
 			FROM task_vis_inp_subtask_tests 
 			WHERE subtask_id = $1
+			ORDER BY test_id
 		`, dbSubtaskID)
 		if err != nil {
 			visRows.Close()
@@ -299,6 +304,7 @@ func (r *taskPgRepo) GetTask(ctx context.Context, shortId string) (srvc.Task, er
 		SELECT COALESCE(input, ''), COALESCE(output, ''), md_note, COALESCE(trace, '')
 		FROM task_examples 
 		WHERE task_short_id = $1
+		ORDER BY id
 	`, shortId)
 	if err != nil {
 		return t, fmt.Errorf("load examples: %w", err)
@@ -322,11 +328,13 @@ func (r *taskPgRepo) GetTask(ctx context.Context, shortId string) (srvc.Task, er
 	exRows.Close()
 	t.Examples = examples
 
-	// Load Evaluation Tests.
+	// Load Evaluation Tests. A test's number is its position in this list, so
+	// without ORDER BY a moved row would score against the wrong subtask.
 	testEvalRows, err := r.pool.Query(ctx, `
 		SELECT inp_sha2, ans_sha2 
 		FROM task_tests 
 		WHERE task_short_id = $1
+		ORDER BY id
 	`, shortId)
 	if err != nil {
 		return t, fmt.Errorf("load evaluation tests: %w", err)
@@ -401,6 +409,7 @@ func (r *taskPgRepo) GetTask(ctx context.Context, shortId string) (srvc.Task, er
 		SELECT id, points, public 
 		FROM task_test_groups 
 		WHERE task_short_id = $1
+		ORDER BY id
 	`, shortId)
 	if err != nil {
 		return t, fmt.Errorf("load test groups: %w", err)
@@ -446,6 +455,7 @@ func (r *taskPgRepo) GetTask(ctx context.Context, shortId string) (srvc.Task, er
 		SELECT fname, content, subtasks 
 		FROM task_solutions 
 		WHERE task_id = $1
+		ORDER BY fname
 	`, shortId)
 	if err != nil {
 		return t, fmt.Errorf("load solutions: %w", err)
