@@ -10,6 +10,7 @@ type User struct {
 	Lastname      *string
 	EmailVerified bool
 	HideTaskTags  bool `json:"-"`
+	IsTeacher     bool `json:"-"`
 }
 
 type JWTClaims struct {

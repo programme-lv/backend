@@ -142,11 +142,12 @@ type dbUser struct {
 	CreatedAt     time.Time
 	EmailVerified bool
 	HideTaskTags  bool
+	IsTeacher     bool
 }
 
 func selectAllUsers(pg *pgxpool.Pool) ([]dbUser, error) {
 	rows, err := pg.Query(context.Background(), `
-		SELECT uuid, firstname, lastname, username, email, bcrypt_pwd, created_at, email_verified, hide_task_tags
+		SELECT uuid, firstname, lastname, username, email, bcrypt_pwd, created_at, email_verified, hide_task_tags, is_teacher
 		FROM users
 	`)
 	if err != nil {
@@ -167,6 +168,7 @@ func selectAllUsers(pg *pgxpool.Pool) ([]dbUser, error) {
 			&user.CreatedAt,
 			&user.EmailVerified,
 			&user.HideTaskTags,
+			&user.IsTeacher,
 		)
 		if err != nil {
 			return nil, err

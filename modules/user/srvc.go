@@ -88,6 +88,7 @@ func (s *userSrvc) GetUserByUsername(ctx context.Context, username string) (res 
 				Lastname:      &user.Lastname,
 				EmailVerified: user.EmailVerified,
 				HideTaskTags:  user.HideTaskTags,
+				IsTeacher:     user.IsTeacher,
 			}
 			resSlice = append(resSlice, genUser)
 		}
@@ -124,6 +125,7 @@ func (s *userSrvc) GetUserByUUID(ctx context.Context, uuid uuid.UUID) (res User,
 				Lastname:      &user.Lastname,
 				EmailVerified: user.EmailVerified,
 				HideTaskTags:  user.HideTaskTags,
+				IsTeacher:     user.IsTeacher,
 			}
 			resSlice = append(resSlice, genUser)
 		}
