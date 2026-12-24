@@ -107,8 +107,8 @@ func (t *Task) CpuMillis() int {
 }
 
 func (t *Task) MemoryKiB() int {
-	// 1 MB = 976.5625 KiB
-	return int(float64(t.MemLimMegabytes) * 976.5625)
+	// The column says megabytes, but TaskZip and the admin API set it in MiB.
+	return t.MemLimMegabytes * 1024
 }
 
 func (t *Task) CheckerPtr() *string {
