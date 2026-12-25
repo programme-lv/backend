@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 )
 
@@ -246,6 +247,35 @@ func TestRejectsTooManyEntries(t *testing.T) {
 	}
 	if _, err := Read(zipEntriesForTest(t, entries)); err == nil {
 		t.Fatal("accepted too many entries")
+	}
+}
+
+// Older tasks have CRLF tests. They can be exported as stored, but an upload
+// still has to use LF.
+func TestExportKeepsStoredLineEndings(t *testing.T) {
+	task := minimalTask()
+	task.Tests[0].Input = []byte("1\r\n")
+	task.Examples = []Example{{Input: []byte("2\r\n"), Output: []byte("2\r\n")}}
+	data, err := Write(task)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := unzipForTest(t, data)
+	if got := string(files["tests/001i.txt"]); got != "1\r\n" {
+		t.Fatalf("exported test = %q", got)
+	}
+	if _, err := Read(data); err == nil || !strings.Contains(err.Error(), "must use LF") {
+		t.Fatalf("Read error = %v, want an LF error", err)
+	}
+}
+
+func TestRejectsNonUTF8Solution(t *testing.T) {
+	task := minimalTask()
+	files := archiveFiles(t, task)
+	files["task.toml"] = append(files["task.toml"], []byte("\n[[solutions]]\nfname = \"a.cpp\"\n")...)
+	files["solutions/a.cpp"] = []byte("// \xe2\n")
+	if _, err := Read(zipForTest(t, files)); err == nil || !strings.Contains(err.Error(), "must be UTF-8") {
+		t.Fatalf("Read error = %v, want a UTF-8 error", err)
 	}
 }
 
