@@ -272,6 +272,7 @@ func (s *submSrvc) enqueueExecAndListen(ctx context.Context, eval domain.Eval, s
 				BcastEvalUpd:  s.broadcastEvalUpdate,
 				GetEvalByUuid: s.evalRepo.GetEval,
 				InProgrEval:   s.inProgrEval,
+				EvalFinished:  s.evalFinished,
 			}.Handle(processCtx, procExecEvParams{
 				Eval:  eval,
 				Event: ev,
@@ -369,6 +370,10 @@ type procExecEvCmdHandler struct {
 	BcastEvalUpd  func(eval domain.Eval)
 	GetEvalByUuid func(ctx context.Context, uuid uuid.UUID) (domain.Eval, error)
 	InProgrEval   *evalCache
+
+	// EvalFinished is called after a finished evaluation is stored. It must
+	// not affect the evaluation. It may be nil.
+	EvalFinished func(ctx context.Context, evalUUID uuid.UUID) error
 }
 
 func (h procExecEvCmdHandler) Handle(ctx context.Context, p procExecEvParams) error {
@@ -397,6 +402,11 @@ func (h procExecEvCmdHandler) Handle(ctx context.Context, p procExecEvParams) er
 			return srvcerror.InternalServerError()
 		}
 		h.InProgrEval.delete(p.Eval.UUID)
+		if h.EvalFinished != nil {
+			if err := h.EvalFinished(ctx, eval.UUID); err != nil {
+				log.Error("handle finished evaluation", "eval_uuid", eval.UUID, "error", err)
+			}
+		}
 	} else {
 		finishedTests := 0
 		for _, test := range eval.Tests {

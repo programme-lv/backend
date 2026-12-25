@@ -2,6 +2,7 @@ package srvc
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"testing"
 
@@ -89,4 +90,26 @@ func TestTesterUnavailablePersistsAndFinishes(t *testing.T) {
 	require.Equal(t, stored, broadcast)
 	_, ok := cache.get(eval.UUID)
 	require.False(t, ok)
+}
+
+func TestEvalFinishedRunsOnceAfterStoring(t *testing.T) {
+	eval := domain.Eval{UUID: uuid.New()}
+	cache := newEvalCache()
+	cache.set(eval)
+	stored := false
+	var finished []uuid.UUID
+	h := procExecEvCmdHandler{
+		InProgrEval:  cache,
+		StoreEval:    func(context.Context, domain.Eval) error { stored = true; return nil },
+		BcastEvalUpd: func(domain.Eval) {},
+		EvalFinished: func(_ context.Context, id uuid.UUID) error {
+			require.True(t, stored)
+			finished = append(finished, id)
+			return errors.New("a failure must not affect the evaluation")
+		},
+	}
+	require.NoError(t, h.Handle(context.Background(), procExecEvParams{Eval: eval, Event: exec.ReceivedSubmission{}}))
+	require.Empty(t, finished)
+	require.NoError(t, h.Handle(context.Background(), procExecEvParams{Eval: eval, Event: exec.FinishedTesting{}}))
+	require.Equal(t, []uuid.UUID{eval.UUID}, finished)
 }
