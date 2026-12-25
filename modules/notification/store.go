@@ -129,7 +129,7 @@ func (s *Store) List(ctx context.Context, user uuid.UUID) ([]Notification, error
 		JOIN evaluations o ON o.uuid = n.old_eval_uuid
 		JOIN evaluations e ON e.uuid = n.new_eval_uuid
 		WHERE n.user_uuid = $1 AND (n.read_at IS NULL OR n.read_at > now() - interval '30 days')
-		ORDER BY n.id DESC LIMIT 50`, user)
+		ORDER BY n.id DESC LIMIT 500`, user)
 	if err != nil {
 		return nil, fmt.Errorf("query notifications: %w", err)
 	}
