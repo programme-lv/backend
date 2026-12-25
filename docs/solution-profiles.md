@@ -62,8 +62,8 @@ For a solution with declared subtasks `E` and undeclared subtasks `U`:
 - every subtask in `E` must be fully solved — all its tests pass at 100%;
 - no subtask in `U` may be fully solved;
 - partial points from an undeclared subtask are allowed. This happens when some
-  groups of a group-scored subtask pass, or when an interactor awards partial
-  percentages. The total score may exceed the declared sum by exactly those
+  groups of a group-scored subtask pass, or when a checker or an interactor
+  awards partial percentages. The total score may exceed the declared sum by exactly those
   partial points.
 
 The lower bound is the first limit where all of `E` is fully solved in every
@@ -132,8 +132,7 @@ dimension.
 The score is a step function. Breakpoints are the measured values plus one
 millisecond/KiB for every test that earned points at the profiling limits.
 `profileScoreAt` builds a synthetic `Eval` and calls the real
-`CalculateScore`, which keeps subtask, test-group and interactor partial-score
-semantics intact.
+`CalculateScore`, which keeps subtask, test-group and partial-score semantics intact.
 
 For repeated runs:
 

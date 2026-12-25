@@ -68,6 +68,26 @@ func TestCalculateScorePartialTestUnit(t *testing.T) {
 	assert.Equal(t, 50, score.ScoreBar.Green)
 }
 
+func TestCalculateScoreCheckerGroupEarnsLowestPercentage(t *testing.T) {
+	half := Test{Score: 50, Reached: true, Finished: true}
+	full := Test{Ac: true, Reached: true, Finished: true}
+	wrong := Test{Wa: true, Reached: true, Finished: true}
+	eval := Eval{
+		ScoreUnit: ScoreUnitTestGroup,
+		Groups: []TestGroup{
+			{Points: 6, TgTests: []int{1, 2, 3}},
+			{Points: 4, TgTests: []int{4, 5}},
+			{Points: 5, TgTests: []int{6}},
+		},
+		Tests: []Test{full, half, full, half, wrong, full},
+	}
+
+	score := eval.CalculateScore()
+
+	assert.Equal(t, 15, score.PossibleScore)
+	assert.Equal(t, 80, score.ReceivedScoreTenths)
+}
+
 func TestCalculateScoreSimpleGroupIsAllOrNothing(t *testing.T) {
 	eval := Eval{
 		ScoreUnit: ScoreUnitTestGroup,

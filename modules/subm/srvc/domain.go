@@ -81,29 +81,27 @@ func applyTestResult(test *domain.Test, eval domain.Eval, subm, checker *exec.Ru
 		test.Tle = true
 		return
 	}
-	if eval.Interactor != nil {
-		percent := interactorPercent(checker)
-		test.Score = percent
-		test.Ac = percent == 100
-		test.Wa = percent == 0
-		return
+	if eval.Interactor == nil {
+		if subm.StdErr != "" {
+			test.Re = true
+			return
+		}
+		if checker == nil {
+			test.Score = 100
+			test.Ac = true
+			return
+		}
 	}
-	if subm.StdErr != "" {
-		test.Re = true
-		return
-	}
-	if checker == nil || checker.ExitCode == 0 {
-		test.Score = 100
-		test.Ac = true
-		return
-	}
-	test.Wa = true
+	percent := verdictPercent(checker)
+	test.Score = percent
+	test.Ac = percent == 100
+	test.Wa = percent == 0
 }
 
-// interactorPercent maps the interactor exit status to a test percentage.
-// Interactors are compiled with PC_BASE_EXIT_CODE=50, so _pc(p) exits
-// with 50+p.
-func interactorPercent(checker *exec.RunData) int {
+// verdictPercent maps the exit status of a checker or an interactor to a
+// test percentage. Both are compiled with PC_BASE_EXIT_CODE=50, so _pc(p)
+// exits with 50+p.
+func verdictPercent(checker *exec.RunData) int {
 	if checker == nil {
 		return 0
 	}

@@ -582,14 +582,14 @@ func subtaskFullySolved(tests []Test, testIDs []int) bool {
 }
 
 func subtaskEarnedTenths(task tasksrvc.Task, eval Eval, subtaskID int) int {
-	partial := eval.Interactor != nil
+	interactive := eval.Interactor != nil
 	if eval.ScoreUnit == ScoreUnitTestGroup {
 		centi := 0
 		for _, group := range eval.Groups {
 			if !slices.Contains(group.Subtasks, subtaskID) {
 				continue
 			}
-			centi += unitCenti(group.Points, group.TgTests, eval.Tests, partial)
+			centi += unitCenti(group.Points, group.TgTests, eval.Tests, interactive)
 		}
 		return (centi + 5) / 10
 	}
@@ -597,7 +597,7 @@ func subtaskEarnedTenths(task tasksrvc.Task, eval Eval, subtaskID int) int {
 		return 0
 	}
 	subtask := eval.Subtasks[subtaskID-1]
-	centi := unitCenti(subtask.Points, subtask.StTests, eval.Tests, partial)
+	centi := unitCenti(subtask.Points, subtask.StTests, eval.Tests, interactive)
 	return (centi + 5) / 10
 }
 
