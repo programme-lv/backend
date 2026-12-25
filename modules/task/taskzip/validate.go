@@ -23,7 +23,7 @@ func validate(task *Task) error {
 
 // ValidateMerged validates a complete task assembled from a sparse patch and
 // stored task data. Retained test payloads are represented by placeholders, so
-// per-test text checks are skipped; structure, scoring, metadata, and included
+// text checks of tests and examples are skipped (ReadPatch checks the new ones); structure, scoring, metadata, and included
 // content are still checked.
 func ValidateMerged(task *Task) error {
 	return validateTask(task, false)
@@ -147,7 +147,7 @@ func validatePatchContent(task *Task) error {
 			return err
 		}
 	}
-	return validateExamples(task.Testing.Type, task.Examples)
+	return validateExamples(task.Testing.Type, task.Examples, true)
 }
 
 func validatePatchSolutions(task *Task) error {
@@ -158,6 +158,9 @@ func validatePatchSolutions(task *Task) error {
 			return fmt.Errorf("invalid solution %q", solution.Filename)
 		}
 		seen[solution.Filename] = true
+		if !utf8.Valid(solution.Data) {
+			return fmt.Errorf("solutions/%s must be UTF-8", solution.Filename)
+		}
 	}
 	return nil
 }
@@ -302,10 +305,10 @@ func validateContent(task *Task, withTestData bool) error {
 			return err
 		}
 	}
-	return validateExamples(task.Testing.Type, task.Examples)
+	return validateExamples(task.Testing.Type, task.Examples, withTestData)
 }
 
-func validateExamples(taskType string, examples []Example) error {
+func validateExamples(taskType string, examples []Example, withText bool) error {
 	if len(examples) > 20 {
 		return errors.New("too many examples")
 	}
@@ -323,8 +326,10 @@ func validateExamples(taskType string, examples []Example) error {
 			if len(example.Trace) > 64<<10 {
 				return fmt.Errorf("example %03d trace is too long", i+1)
 			}
-			if err := checkText(fmt.Sprintf("examples/%03d.txt", i+1), example.Trace, false); err != nil {
-				return err
+			if withText {
+				if err := checkText(fmt.Sprintf("examples/%03d.txt", i+1), example.Trace, false); err != nil {
+					return err
+				}
 			}
 		} else {
 			if len(example.Input) == 0 || len(example.Output) == 0 {
@@ -333,11 +338,13 @@ func validateExamples(taskType string, examples []Example) error {
 			if len(example.Trace) != 0 {
 				return fmt.Errorf("example %03d has a trace for a non-interactive task", i+1)
 			}
-			if err := checkText(fmt.Sprintf("examples/%03di.txt", i+1), example.Input, true); err != nil {
-				return err
-			}
-			if err := checkText(fmt.Sprintf("examples/%03do.txt", i+1), example.Output, false); err != nil {
-				return err
+			if withText {
+				if err := checkText(fmt.Sprintf("examples/%03di.txt", i+1), example.Input, true); err != nil {
+					return err
+				}
+				if err := checkText(fmt.Sprintf("examples/%03do.txt", i+1), example.Output, false); err != nil {
+					return err
+				}
 			}
 		}
 		for lang, note := range example.Notes {
@@ -422,6 +429,9 @@ func validateSolutions(task *Task) error {
 			return fmt.Errorf("invalid solution %q", solution.Filename)
 		}
 		seen[solution.Filename] = true
+		if !utf8.Valid(solution.Data) {
+			return fmt.Errorf("solutions/%s must be UTF-8", solution.Filename)
+		}
 		if solution.Score != nil && *solution.Score > float64(total)+0.001 {
 			return fmt.Errorf("solution %s score out of range", solution.Filename)
 		}

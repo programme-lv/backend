@@ -152,8 +152,11 @@ func FileMap(task Task) (map[string][]byte, error) {
 	return taskFiles(task, raw)
 }
 
+// Write exports a stored task. Some older tasks have tests with CRLF line
+// endings, so tests and examples are written as they are stored; Read and
+// "taskzip check" still require LF for uploads.
 func Write(task Task) ([]byte, error) {
-	if err := validate(&task); err != nil {
+	if err := validateTask(&task, false); err != nil {
 		return nil, err
 	}
 	meta := toTOML(task)
