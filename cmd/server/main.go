@@ -16,6 +16,8 @@ import (
 	classhttp "github.com/programme-lv/backend/modules/class/http"
 	"github.com/programme-lv/backend/modules/exec"
 	exechttp "github.com/programme-lv/backend/modules/exec/http"
+	"github.com/programme-lv/backend/modules/notification"
+	notificationhttp "github.com/programme-lv/backend/modules/notification/http"
 	planghttp "github.com/programme-lv/backend/modules/plang/http"
 	"github.com/programme-lv/backend/modules/subm/domain"
 	submhttp "github.com/programme-lv/backend/modules/subm/http"
@@ -141,7 +143,9 @@ func main() {
 	classRepo := class.NewPgRepo(pgPool)
 	classHttpHandler := classhttp.NewHandler(class.NewService(classRepo))
 
-	submHttpHandler := newSubmHttpHandler(userSrvc, taskSrvc, execSrvc, submNotifier, ntfyCfg.QuietPeriod, classRepo.TeachesAuthor)
+	notificationStore := notification.NewStore(pgPool)
+
+	submHttpHandler := newSubmHttpHandler(userSrvc, taskSrvc, execSrvc, submNotifier, ntfyCfg.QuietPeriod, classRepo.TeachesAuthor, notificationStore.NotifyIfScoreChanged)
 	communityStatsSrvc := srvc.NewCommunityStatsService(submpgrepo.NewPgCommunityStatsRepo(pgPool))
 	taskHttpHandler := taskhttp.NewTaskHttpHandler(
 		taskSrvc,
@@ -172,6 +176,7 @@ func main() {
 		execHttpHandler,
 		plangHttpHandler,
 		classHttpHandler,
+		notificationhttp.NewHandler(notificationStore),
 		jwtKey,
 		adminAPIKey,
 		cookieSecure,
@@ -201,6 +206,7 @@ func newSubmHttpHandler(
 	notifier notify.SubmissionNotifier,
 	quietPeriod time.Duration,
 	codeAccess srvc.CodeAccess,
+	evalFinished func(ctx context.Context, evalUUID uuid.UUID) error,
 ) *submhttp.SubmHttpHandler {
 	pgPool, err := conf.GetPgxPoolFromEnv()
 	if err != nil {
@@ -218,6 +224,7 @@ func newSubmHttpHandler(
 		evalPgRepo,
 		srvc.WithSubmissionNotifier(notifier, quietPeriod),
 		srvc.WithCodeAccess(codeAccess),
+		srvc.WithEvalFinished(evalFinished),
 	)
 
 	profilePgRepo := submpgrepo.NewPgProfileRepo(pgPool)

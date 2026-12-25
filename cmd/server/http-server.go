@@ -18,17 +18,18 @@ type authenticatedHTTPRouteRegistrar interface {
 }
 
 type httpServer struct {
-	submHTTPHandler  authenticatedHTTPRouteRegistrar
-	taskHTTPHandler  authenticatedHTTPRouteRegistrar
-	userHTTPHandler  httpRouteRegistrar
-	execHTTPHandler  httpRouteRegistrar
-	plangHTTPHandler httpRouteRegistrar
-	classHTTPHandler authenticatedHTTPRouteRegistrar
-	router           *chi.Mux
-	jwtKey           []byte
-	adminAPIKey      []byte
-	cookieSecure     bool
-	pwdChangedAt     auth.PasswordChangedAtLookup
+	submHTTPHandler         authenticatedHTTPRouteRegistrar
+	taskHTTPHandler         authenticatedHTTPRouteRegistrar
+	userHTTPHandler         httpRouteRegistrar
+	execHTTPHandler         httpRouteRegistrar
+	plangHTTPHandler        httpRouteRegistrar
+	classHTTPHandler        authenticatedHTTPRouteRegistrar
+	notificationHTTPHandler authenticatedHTTPRouteRegistrar
+	router                  *chi.Mux
+	jwtKey                  []byte
+	adminAPIKey             []byte
+	cookieSecure            bool
+	pwdChangedAt            auth.PasswordChangedAtLookup
 }
 
 func newHTTPServer(
@@ -38,6 +39,7 @@ func newHTTPServer(
 	execHTTPHandler httpRouteRegistrar,
 	plangHTTPHandler httpRouteRegistrar,
 	classHTTPHandler authenticatedHTTPRouteRegistrar,
+	notificationHTTPHandler authenticatedHTTPRouteRegistrar,
 	jwtKey []byte,
 	adminAPIKey []byte,
 	cookieSecure bool,
@@ -59,17 +61,18 @@ func newHTTPServer(
 	))
 
 	server := &httpServer{
-		submHTTPHandler:  submHTTPHandler,
-		taskHTTPHandler:  taskHTTPHandler,
-		userHTTPHandler:  userHTTPHandler,
-		execHTTPHandler:  execHTTPHandler,
-		plangHTTPHandler: plangHTTPHandler,
-		classHTTPHandler: classHTTPHandler,
-		router:           router,
-		jwtKey:           jwtKey,
-		adminAPIKey:      adminAPIKey,
-		cookieSecure:     cookieSecure,
-		pwdChangedAt:     pwdChangedAt,
+		submHTTPHandler:         submHTTPHandler,
+		taskHTTPHandler:         taskHTTPHandler,
+		userHTTPHandler:         userHTTPHandler,
+		execHTTPHandler:         execHTTPHandler,
+		plangHTTPHandler:        plangHTTPHandler,
+		classHTTPHandler:        classHTTPHandler,
+		notificationHTTPHandler: notificationHTTPHandler,
+		router:                  router,
+		jwtKey:                  jwtKey,
+		adminAPIKey:             adminAPIKey,
+		cookieSecure:            cookieSecure,
+		pwdChangedAt:            pwdChangedAt,
 	}
 
 	server.routes()
@@ -101,4 +104,5 @@ func (s *httpServer) routes() {
 	s.execHTTPHandler.RegisterRoutes(s.router)
 	s.plangHTTPHandler.RegisterRoutes(s.router)
 	s.classHTTPHandler.RegisterRoutes(s.router, s.jwtKey, s.adminAPIKey, s.cookieSecure, s.pwdChangedAt)
+	s.notificationHTTPHandler.RegisterRoutes(s.router, s.jwtKey, s.adminAPIKey, s.cookieSecure, s.pwdChangedAt)
 }

@@ -49,6 +49,8 @@ type submSrvc struct {
 
 	codeAccess CodeAccess
 
+	evalFinished func(ctx context.Context, evalUUID uuid.UUID) error
+
 	notifier       notify.SubmissionNotifier
 	quietPeriod    time.Duration
 	notifyMu       sync.Mutex
@@ -104,6 +106,14 @@ type CodeAccess func(ctx context.Context, viewer, author uuid.UUID, taskShortID 
 func WithCodeAccess(access CodeAccess) SrvcOption {
 	return func(s *submSrvc) {
 		s.codeAccess = access
+	}
+}
+
+// WithEvalFinished calls evalFinished after each finished evaluation has been
+// stored, so the author can be told if a rejudge changed their score.
+func WithEvalFinished(evalFinished func(ctx context.Context, evalUUID uuid.UUID) error) SrvcOption {
+	return func(s *submSrvc) {
+		s.evalFinished = evalFinished
 	}
 }
 
