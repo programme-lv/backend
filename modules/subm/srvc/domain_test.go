@@ -96,12 +96,30 @@ func TestApplyTestResultSimpleGroupFailure(t *testing.T) {
 	assert.True(t, test.Wa)
 }
 
-func TestInteractorPercent(t *testing.T) {
-	assert.Equal(t, 0, interactorPercent(nil))
-	assert.Equal(t, 100, interactorPercent(&exec.RunData{ExitCode: 0}))
-	assert.Equal(t, 0, interactorPercent(&exec.RunData{ExitCode: 50}))
-	assert.Equal(t, 40, interactorPercent(&exec.RunData{ExitCode: 90}))
-	assert.Equal(t, 100, interactorPercent(&exec.RunData{ExitCode: 150}))
-	assert.Equal(t, 0, interactorPercent(&exec.RunData{ExitCode: 1}))
-	assert.Equal(t, 0, interactorPercent(&exec.RunData{ExitCode: 151}))
+func TestApplyTestResultCheckerPartial(t *testing.T) {
+	eval := domain.Eval{CpuLimMs: 1000, MemLimKiB: 262144}
+	subm := &exec.RunData{CpuMs: 5, MemKiB: 1000}
+
+	half := domain.Test{}
+	applyTestResult(&half, eval, subm, &exec.RunData{ExitCode: 100})
+	assert.Equal(t, 50, half.Score)
+	assert.False(t, half.Ac)
+	assert.False(t, half.Wa)
+
+	for _, code := range []int64{1, 2, 3, 8, 50} {
+		wrong := domain.Test{}
+		applyTestResult(&wrong, eval, subm, &exec.RunData{ExitCode: code})
+		assert.True(t, wrong.Wa, "exit code %d", code)
+		assert.Zero(t, wrong.Score)
+	}
+}
+
+func TestVerdictPercent(t *testing.T) {
+	assert.Equal(t, 0, verdictPercent(nil))
+	assert.Equal(t, 100, verdictPercent(&exec.RunData{ExitCode: 0}))
+	assert.Equal(t, 0, verdictPercent(&exec.RunData{ExitCode: 50}))
+	assert.Equal(t, 40, verdictPercent(&exec.RunData{ExitCode: 90}))
+	assert.Equal(t, 100, verdictPercent(&exec.RunData{ExitCode: 150}))
+	assert.Equal(t, 0, verdictPercent(&exec.RunData{ExitCode: 1}))
+	assert.Equal(t, 0, verdictPercent(&exec.RunData{ExitCode: 151}))
 }

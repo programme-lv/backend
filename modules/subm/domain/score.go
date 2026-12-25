@@ -187,22 +187,24 @@ func (e *Eval) UnitTenths(points int, testIDs []int) int {
 	return (unitCenti(points, testIDs, e.Tests, e.Interactor != nil) + 5) / 10
 }
 
-// unitCenti returns the unit score in hundredths of a point. Interactive
-// tests may earn a fraction of the unit; simple and checker tests are
-// all-or-nothing.
-func unitCenti(points int, testIDs []int, tests []Test, partial bool) int {
+// unitCenti returns the unit score in hundredths of a point. An interactive
+// unit earns the mean percentage of its tests. Any other unit earns the lowest
+// one, so it is all-or-nothing unless a checker awards partial scores.
+func unitCenti(points int, testIDs []int, tests []Test, interactive bool) int {
 	if len(testIDs) == 0 {
 		return 0
 	}
 	sum := 0
+	lowest := 100
 	for _, id := range testIDs {
 		if id >= 1 && id <= len(tests) {
 			percent := testPercent(tests[id-1])
-			if !partial && percent != 100 {
-				return 0
-			}
 			sum += percent
+			lowest = min(lowest, percent)
 		}
+	}
+	if !interactive {
+		return points * lowest
 	}
 	return (points*sum + len(testIDs)/2) / len(testIDs)
 }
