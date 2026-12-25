@@ -27,7 +27,7 @@ Both need a signed-in user and only touch that user's rows.
 
 | Endpoint | Result |
 | --- | --- |
-| `GET /notifications` | unread ones and those read in the last 30 days, newest first, at most 50 |
+| `GET /notifications` | unread ones and those read in the last 30 days, newest first, at most 500; the website groups them by day |
 | `POST /notifications/read` | marks everything up to `last_id` as read |
 
 `last_id` is the newest notification the page has shown. One that arrives in the
